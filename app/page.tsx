@@ -973,6 +973,14 @@ export default function HomePage() {
                 Phòng họp không giấy
               </span>
             </a>
+            <Link
+  href="/login"
+  title="Đăng nhập quản trị"
+  className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-50 sm:px-4 sm:text-sm"
+>
+  <ShieldCheck size={17} strokeWidth={2} />
+  <span>Đăng nhập</span>
+</Link>
           </nav>
         </div>
       </header>

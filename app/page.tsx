@@ -759,14 +759,18 @@ function AlertModal({
 }
 
 export default function HomePage() {
-  const currentYear = new Date().getFullYear();
+  const today = new Date();
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth() + 1;
 
   const [tasks, setTasks] = useState<NhiemVu[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [nam, setNam] = useState("2026");
-  const [kieuLoc, setKieuLoc] = useState("nam");
-  const [ky, setKy] = useState("1");
+
+  // Mặc định hiển thị dữ liệu tháng hiện tại
+  const [nam, setNam] = useState(String(currentYear));
+  const [kieuLoc, setKieuLoc] = useState("thang");
+  const [ky, setKy] = useState(String(currentMonth));
   const [lastUpdated, setLastUpdated] = useState("");
   const [alertType, setAlertType] = useState<AlertType | null>(null);
 
@@ -1010,7 +1014,7 @@ export default function HomePage() {
           <div className="relative z-10 mt-5 flex flex-wrap items-center gap-2 sm:mt-6">
             <div className="inline-flex items-center gap-2 rounded-lg bg-white/15 px-3 py-2 text-xs text-white">
               <CalendarDays size={15} />
-              Dữ liệu {nam}
+              Dữ liệu {tenKy}
             </div>
 
             <div className="inline-flex items-center gap-2 rounded-lg bg-white/15 px-3 py-2 text-xs text-white">

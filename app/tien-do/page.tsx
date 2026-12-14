@@ -47,6 +47,7 @@ type CheDo = "thang" | "quy";
 const THANGS = Array.from({ length: 12 }, (_, i) => i + 1);
 const QUYS = [1, 2, 3, 4];
 
+
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200];
 
 const formatDate = (date: string | null) => {
@@ -86,17 +87,19 @@ export default function TienDoPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [year, setYear] = useState("2026");
-  const [mode, setMode] = useState<CheDo | null>(null);
+  const today = new Date();
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth() + 1;
 
-  const [month, setMonth] = useState(11);
-  const [quarter, setQuarter] = useState(4);
+  const [year, setYear] = useState(String(currentYear));
+  const [mode, setMode] = useState<CheDo>("thang");
+
+  const [month, setMonth] = useState(currentMonth);
+  const [quarter, setQuarter] = useState(Math.ceil(currentMonth / 3));
 
   const [field, setField] = useState("all");
   const [keyword, setKeyword] = useState("");
 
-  // Phân trang: mặc định 20 nhiệm vụ/trang
-  // Giá trị 0 tương ứng hiển thị tất cả
   const [pageSize, setPageSize] = useState(20);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -148,22 +151,9 @@ export default function TienDoPage() {
     };
   }, [loadTasks]);
 
-  // DANH SÁCH LĨNH VỰC
-  const fields = useMemo(() => {
-    return Array.from(
-      new Set(
-        tasks
-          .map((task) => task.linh_vuc_lon?.trim())
-          .filter((value): value is string => Boolean(value))
-      )
-    ).sort((a, b) => a.localeCompare(b, "vi"));
-  }, [tasks]);
-
   // LỌC THEO THỜI GIAN
   const periodTasks = useMemo(() => {
     return tasks.filter((task) => {
-      if (mode === null) return true;
-
       if (mode === "thang") {
         return Number(task.thang) === month;
       }
@@ -173,6 +163,17 @@ export default function TienDoPage() {
       return Number(taskQuarter) === quarter;
     });
   }, [tasks, mode, month, quarter]);
+
+  // DANH SÁCH LĨNH VỰC THEO THÁNG/QUÝ ĐANG CHỌN
+  const fields = useMemo(() => {
+    return Array.from(
+      new Set(
+        periodTasks
+          .map((task) => task.linh_vuc_lon?.trim())
+          .filter((value): value is string => Boolean(value))
+      )
+    ).sort((a, b) => a.localeCompare(b, "vi"));
+  }, [periodTasks]);
 
   // LỌC THEO LĨNH VỰC VÀ TỪ KHÓA
   const filteredTasks = useMemo(() => {
@@ -343,9 +344,7 @@ export default function TienDoPage() {
     const periodName =
       mode === "thang"
         ? `Thang_${month}`
-        : mode === "quy"
-          ? `Quy_${quarter}`
-          : "Ca_nam";
+        : `Quy_${quarter}`;
 
     XLSX.writeFile(
       workbook,
@@ -363,9 +362,7 @@ export default function TienDoPage() {
   const tenKy =
     mode === "thang"
       ? `Tháng ${month}/${year}`
-      : mode === "quy"
-        ? `Quý ${quarter}/${year}`
-        : `Năm ${year}`;
+      : `Quý ${quarter}/${year}`;
 
   const periodButtonClass = (active: boolean) =>
     `flex h-10 items-center justify-center rounded-lg border px-3 text-xs font-bold transition sm:text-sm ${
@@ -443,7 +440,6 @@ export default function TienDoPage() {
                 Thống kê và đánh giá
               </span>
             </Link>
-            
 
             <a
               href="https://hopkhonggiaytd.vercel.app"
@@ -457,14 +453,15 @@ export default function TienDoPage() {
                 Phòng họp không giấy
               </span>
             </a>
+
             <Link
-  href="/login"
-  title="Đăng nhập quản trị"
-  className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-50 sm:px-4 sm:text-sm"
->
-  <ShieldCheck size={17} strokeWidth={2} />
-  <span>Đăng nhập</span>
-</Link>
+              href="/login"
+              title="Đăng nhập quản trị"
+              className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-50 sm:px-4 sm:text-sm"
+            >
+              <ShieldCheck size={17} strokeWidth={2} />
+              <span>Đăng nhập</span>
+            </Link>
           </nav>
         </div>
       </header>
@@ -510,25 +507,18 @@ export default function TienDoPage() {
               Thời gian theo dõi
             </div>
 
+            {/* CHỌN NĂM */}
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500">
-                Năm
-              </span>
-
-              <select
-                value={year}
-                onChange={(e) => setYear(e.target.value)}
-                className="h-9 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm font-bold text-emerald-800 outline-none focus:border-emerald-500"
-              >
-                {[2025, 2026, 2027, 2028, 2029, 2030].map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-            </div>
+  <span className="text-xs font-semibold text-slate-500">
+    Năm
+  </span>
+  <span className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-4 text-sm font-extrabold text-emerald-800">
+    {year}
+  </span>
+</div>
           </div>
 
+          {/* CHỌN THÁNG / QUÝ */}
           <div className="mb-3 grid grid-cols-2 gap-2 sm:max-w-[360px]">
             <button
               onClick={() => setMode("thang")}
@@ -547,51 +537,49 @@ export default function TienDoPage() {
             </button>
           </div>
 
-          {mode !== null && (
-            <div className="mt-3 border-t border-slate-100 pt-3">
-              {mode === "thang" ? (
-                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-12">
-                  {THANGS.map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => setMonth(m)}
-                      className={`flex h-10 flex-col items-center justify-center rounded-lg border transition ${
-                        month === m
-                          ? "border-emerald-500 !bg-emerald-500 !text-white shadow-sm"
-                          : "border-slate-200 !bg-white text-slate-600 hover:border-emerald-500 hover:text-emerald-700"
-                      }`}
-                    >
-                      <span className="text-[10px] font-medium leading-3 opacity-75">
-                        THÁNG
-                      </span>
-                      <span className="text-sm font-extrabold leading-4">
-                        {m}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {QUYS.map((q) => (
-                    <button
-                      key={q}
-                      onClick={() => setQuarter(q)}
-                      className={`flex h-11 items-center justify-center gap-2 rounded-lg border transition ${
-                        quarter === q
-                          ? "border-emerald-500 !bg-emerald-500 !text-white shadow-sm"
-                          : "border-slate-200 !bg-white text-slate-600 hover:border-emerald-500 hover:text-emerald-700"
-                      }`}
-                    >
-                      <span className="text-xs font-medium">QUÝ</span>
-                      <span className="text-base font-extrabold">
-                        {q}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          <div className="mt-3 border-t border-slate-100 pt-3">
+            {mode === "thang" ? (
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-12">
+                {THANGS.map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => setMonth(m)}
+                    className={`flex h-10 flex-col items-center justify-center rounded-lg border transition ${
+                      month === m
+                        ? "border-emerald-500 !bg-emerald-500 !text-white shadow-sm"
+                        : "border-slate-200 !bg-white text-slate-600 hover:border-emerald-500 hover:text-emerald-700"
+                    }`}
+                  >
+                    <span className="text-[10px] font-medium leading-3 opacity-75">
+                      THÁNG
+                    </span>
+                    <span className="text-sm font-extrabold leading-4">
+                      {m}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {QUYS.map((q) => (
+                  <button
+                    key={q}
+                    onClick={() => setQuarter(q)}
+                    className={`flex h-11 items-center justify-center gap-2 rounded-lg border transition ${
+                      quarter === q
+                        ? "border-emerald-500 !bg-emerald-500 !text-white shadow-sm"
+                        : "border-slate-200 !bg-white text-slate-600 hover:border-emerald-500 hover:text-emerald-700"
+                    }`}
+                  >
+                    <span className="text-xs font-medium">QUÝ</span>
+                    <span className="text-base font-extrabold">
+                      {q}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* BỘ LỌC */}
@@ -687,7 +675,7 @@ export default function TienDoPage() {
 
               {fields.length === 0 && (
                 <span className="text-xs text-slate-400">
-                  Chưa có lĩnh vực trong dữ liệu năm này.
+                  Chưa có lĩnh vực trong kỳ đang chọn.
                 </span>
               )}
             </div>
@@ -775,7 +763,7 @@ export default function TienDoPage() {
           </div>
         </section>
 
-        {/* DANH SÁCH CÔNG VIỆC */}
+        {/* DANH SÁCH NHIỆM VỤ */}
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 sm:px-4">
             <div>
@@ -788,7 +776,6 @@ export default function TienDoPage() {
               </p>
             </div>
 
-            {/* CHỌN SỐ NHIỆM VỤ MỖI TRANG */}
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-2 text-xs text-slate-500">
                 Hiển thị

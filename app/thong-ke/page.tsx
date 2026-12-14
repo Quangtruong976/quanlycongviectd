@@ -53,10 +53,8 @@ type ThongKe = {
   xepLoai: string;
 };
 
-type CheDo = "quy" | "thang";
+type CheDo = "nam" | "quy" | "thang";
 type NhomDanhGia = "thuc_hien" | "phu_trach";
-
-const namThongKe = 2026;
 
 const getQuarter = (month: number | null) => {
   if (!month || month < 1 || month > 12) return null;
@@ -164,11 +162,17 @@ const formatDate = (value: string | null) => {
 };
 
 export default function ThongKePage() {
-  const [mode, setMode] = useState<CheDo>("quy");
-  const [showPeriodPicker, setShowPeriodPicker] = useState(false);
+  const today = new Date();
+  const namThongKe = today.getFullYear();
+  const thangHienTai = today.getMonth() + 1;
+  const quyHienTai = Math.ceil(thangHienTai / 3);
 
-  const [thang, setThang] = useState("11");
-  const [quy, setQuy] = useState("4");
+  // Mặc định hiển thị thống kê tháng hiện tại
+  const [mode, setMode] = useState<CheDo>("thang");
+  const [showPeriodPicker, setShowPeriodPicker] = useState(true);
+
+  const [thang, setThang] = useState(String(thangHienTai));
+  const [quy, setQuy] = useState(String(quyHienTai));
 
   const [nhomDanhGia, setNhomDanhGia] =
     useState<NhomDanhGia>("thuc_hien");
@@ -209,7 +213,7 @@ export default function ThongKePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [namThongKe]);
 
   useEffect(() => {
     loadData();
@@ -227,6 +231,10 @@ export default function ThongKePage() {
 
   // LỌC NHIỆM VỤ THEO KỲ
   const periodData = useMemo(() => {
+    if (mode === "nam") {
+      return rawData;
+    }
+
     return rawData.filter((item) => {
       if (mode === "thang") {
         return Number(item.thang) === Number(thang);
@@ -399,6 +407,14 @@ export default function ThongKePage() {
         )
       : 0;
 
+  // TÊN KỲ THỐNG KÊ
+  const tenKy =
+    mode === "nam"
+      ? `Cả năm ${namThongKe}`
+      : mode === "quy"
+        ? `Quý ${quy}/${namThongKe}`
+        : `Tháng ${thang}/${namThongKe}`;
+
   // XUẤT EXCEL
   const handleDownload = () => {
     if (filteredData.length === 0) {
@@ -443,14 +459,18 @@ export default function ThongKePage() {
 
     const workbook = XLSX.utils.book_new();
 
-    const tenKy =
-      mode === "quy" ? `Quy ${quy}` : `Thang ${thang}`;
+    const tenKyExcel =
+      mode === "nam"
+        ? `Nam_${namThongKe}`
+        : mode === "quy"
+          ? `Quy_${quy}`
+          : `Thang_${thang}`;
 
-    XLSX.utils.book_append_sheet(workbook, worksheet, tenKy);
+    XLSX.utils.book_append_sheet(workbook, worksheet, tenKyExcel);
 
     const tenFile = selectedCanBo
-      ? `Thong-ke-${tenNhom}-${selectedCanBo}-${tenKy}-2026.xlsx`
-      : `Thong-ke-${tenNhom}-${tenKy}-2026.xlsx`;
+      ? `Thong-ke-${tenNhom}-${selectedCanBo}-${tenKyExcel}-${namThongKe}.xlsx`
+      : `Thong-ke-${tenNhom}-${tenKyExcel}-${namThongKe}.xlsx`;
 
     XLSX.writeFile(workbook, tenFile);
   };
@@ -470,11 +490,6 @@ export default function ThongKePage() {
   const toggleCanBo = (name: string) => {
     setExpandedCanBo((current) => current === name ? "" : name);
   };
-
-  const tenKy =
-    mode === "quy"
-      ? `Quý ${quy}`
-      : `Tháng ${thang}`;
 
   const tenNhom =
     nhomDanhGia === "thuc_hien"
@@ -577,7 +592,7 @@ export default function ThongKePage() {
           </div>
 
           <span className="text-xs text-emerald-700">
-            {tenKy}/2026 · {tasks.length} nhiệm vụ
+            {tenKy} · {tasks.length} nhiệm vụ
           </span>
         </div>
 
@@ -680,14 +695,15 @@ export default function ThongKePage() {
                 Phòng họp không giấy
               </span>
             </a>
+
             <Link
-  href="/login"
-  title="Đăng nhập quản trị"
-  className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-50 sm:px-4 sm:text-sm"
->
-  <ShieldCheck size={17} strokeWidth={2} />
-  <span>Đăng nhập</span>
-</Link>
+              href="/login"
+              title="Đăng nhập quản trị"
+              className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-50 sm:px-4 sm:text-sm"
+            >
+              <ShieldCheck size={17} strokeWidth={2} />
+              <span>Đăng nhập</span>
+            </Link>
           </nav>
         </div>
       </header>
@@ -790,9 +806,23 @@ export default function ThongKePage() {
               <h3 className="font-bold text-emerald-900">
                 Chọn kỳ thống kê
               </h3>
+              <span className="ml-auto rounded-lg border border-emerald-200 bg-white px-3 py-1 text-sm font-bold text-emerald-800">
+                Năm {namThongKe}
+              </span>
             </div>
 
             <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => changeMode("nam")}
+                className={`rounded-lg border px-5 py-2 text-sm font-semibold transition ${
+                  mode === "nam"
+                    ? "border-emerald-700 !bg-emerald-700 !text-white shadow-sm"
+                    : "border-slate-200 !bg-white text-slate-600 hover:border-emerald-500 hover:text-emerald-700"
+                }`}
+              >
+                Thống kê theo năm
+              </button>
+
               <button
                 onClick={() => changeMode("quy")}
                 className={`rounded-lg border px-5 py-2 text-sm font-semibold transition ${
@@ -850,28 +880,39 @@ export default function ThongKePage() {
             {showPeriodPicker && mode === "thang" && (
               <div className="mt-4 border-t border-emerald-100 pt-4">
                 <label className="mb-2 block text-xs font-semibold text-slate-600">
-                  Chọn tháng tham khảo
+                  Chọn tháng theo dõi
                 </label>
 
-                <select
-                  value={thang}
-                  onChange={(e) => {
-                    setThang(e.target.value);
-                    resetFilter();
-                  }}
-                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 md:w-64"
-                >
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-12">
                   {Array.from({ length: 12 }, (_, i) => (
-                    <option key={i + 1} value={i + 1}>
-                      Tháng {i + 1}
-                    </option>
+                    <button
+                      key={i + 1}
+                      type="button"
+                      onClick={() => {
+                        setThang(String(i + 1));
+                        resetFilter();
+                      }}
+                      className={`h-10 rounded-lg border text-sm font-semibold transition ${
+                        thang === String(i + 1)
+                          ? "border-emerald-700 !bg-emerald-700 !text-white shadow-sm"
+                          : "border-slate-200 !bg-white text-slate-600 hover:border-emerald-500 hover:text-emerald-700"
+                      }`}
+                    >
+                      T{i + 1}
+                    </button>
                   ))}
-                </select>
+                </div>
 
                 <p className="mt-2 text-xs text-slate-500">
                   Số liệu tháng chỉ phục vụ theo dõi tiến độ, không thay thế kết quả đánh giá quý.
                 </p>
               </div>
+            )}
+
+            {mode === "nam" && (
+              <p className="mt-3 border-t border-emerald-100 pt-3 text-xs text-emerald-800">
+                Kết quả được tổng hợp trên toàn bộ nhiệm vụ thuộc năm {namThongKe}.
+              </p>
             )}
           </div>
 
@@ -932,7 +973,7 @@ export default function ThongKePage() {
                 Kỳ đang thống kê
               </label>
               <div className="flex h-11 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-emerald-800">
-                {tenKy}/2026
+                {tenKy}
               </div>
             </div>
           </div>
@@ -1016,10 +1057,10 @@ export default function ThongKePage() {
                 {nhomDanhGia === "thuc_hien"
                   ? "Kết quả đánh giá cán bộ thực hiện"
                   : "Kết quả đánh giá Thường trực phụ trách"}
-                {" "}— {mode === "quy" ? "theo quý" : "theo tháng"}
+                {" "}— {mode === "nam" ? "theo năm" : mode === "quy" ? "theo quý" : "theo tháng"}
               </h3>
               <p className="mt-1 text-xs text-slate-500">
-                {tenKy}/2026 · {filteredData.length} cá nhân
+                {tenKy} · {filteredData.length} cá nhân
               </p>
             </div>
             <div className="text-xs text-slate-500">
@@ -1045,7 +1086,7 @@ export default function ThongKePage() {
                 Chưa có dữ liệu đánh giá
               </p>
               <p className="mt-1 text-sm text-slate-400">
-                {tenKy}/2026 chưa có nhiệm vụ được phân công cho nhóm {tenNhom.toLowerCase()}.
+                {tenKy} chưa có nhiệm vụ được phân công cho nhóm {tenNhom.toLowerCase()}.
               </p>
             </div>
           ) : (
@@ -1315,7 +1356,7 @@ export default function ThongKePage() {
                 • Điểm đánh giá = (số nhiệm vụ vượt tiến độ + số nhiệm vụ đúng hạn + 0,5 × số nhiệm vụ quá hạn) / tổng nhiệm vụ × 100.
               </li>
               <li>
-                • Tỷ lệ vượt tiến độ = số nhiệm vụ vượt tiến độ / tổng nhiệm vụ được giao × 100.
+                • Tỷ lệ vượt tiến độ = số nhiệm vụ vượt tiến độ / tổng số nhiệm vụ được giao × 100.
               </li>
               <li className="font-semibold text-emerald-900">
                 • HTXSNV: hoàn thành 100% nhiệm vụ, điểm từ 90 trở lên và có ít nhất 30% tổng số nhiệm vụ hoàn thành vượt tiến độ.
@@ -1333,7 +1374,7 @@ export default function ThongKePage() {
       </main>
 
       <footer className="border-t border-emerald-100 bg-white py-3 text-center text-xs text-slate-500">
-        © 2026 Tỉnh đoàn Lâm Đồng
+        © {namThongKe} Tỉnh đoàn Lâm Đồng
       </footer>
     </div>
   );

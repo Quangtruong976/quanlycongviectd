@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -14,6 +15,7 @@ import {
   AlertCircle,
   Filter,
   ChevronDown,
+  ShieldCheck,
   ChartNoAxesCombined,
   Monitor,
 } from "lucide-react";
@@ -44,6 +46,8 @@ type CheDo = "thang" | "quy";
 
 const THANGS = Array.from({ length: 12 }, (_, i) => i + 1);
 const QUYS = [1, 2, 3, 4];
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200];
 
 const formatDate = (date: string | null) => {
   if (!date) return "—";
@@ -83,8 +87,6 @@ export default function TienDoPage() {
   const [error, setError] = useState("");
 
   const [year, setYear] = useState("2026");
-
-  // Ban đầu chưa chọn tháng hoặc quý
   const [mode, setMode] = useState<CheDo | null>(null);
 
   const [month, setMonth] = useState(11);
@@ -93,8 +95,9 @@ export default function TienDoPage() {
   const [field, setField] = useState("all");
   const [keyword, setKeyword] = useState("");
 
-  // Phân trang danh sách nhiệm vụ
-  const [pageSize, setPageSize] = useState(10);
+  // Phân trang: mặc định 20 nhiệm vụ/trang
+  // Giá trị 0 tương ứng hiển thị tất cả
+  const [pageSize, setPageSize] = useState(20);
   const [currentPage, setCurrentPage] = useState(1);
 
   // TẢI DỮ LIỆU
@@ -159,7 +162,6 @@ export default function TienDoPage() {
   // LỌC THEO THỜI GIAN
   const periodTasks = useMemo(() => {
     return tasks.filter((task) => {
-      // Chưa chọn tháng hoặc quý: hiển thị toàn bộ nhiệm vụ trong năm
       if (mode === null) return true;
 
       if (mode === "thang") {
@@ -233,20 +235,23 @@ export default function TienDoPage() {
     };
   }, [filteredTasks]);
 
-  // PHÂN TRANG
+  // ĐƯA VỀ TRANG ĐẦU KHI THAY ĐỔI BỘ LỌC
   useEffect(() => {
     setCurrentPage(1);
   }, [year, mode, month, quarter, field, keyword, pageSize]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredTasks.length / pageSize)
-  );
+  // TỔNG SỐ TRANG
+  const totalPages =
+    pageSize === 0
+      ? 1
+      : Math.max(1, Math.ceil(filteredTasks.length / pageSize));
 
   const safeCurrentPage = Math.min(currentPage, totalPages);
 
-  // DỮ LIỆU CỦA TRANG HIỆN TẠI
+  // DỮ LIỆU TRANG HIỆN TẠI
   const pageTasks = useMemo(() => {
+    if (pageSize === 0) return filteredTasks;
+
     const startIndex = (safeCurrentPage - 1) * pageSize;
 
     return filteredTasks.slice(
@@ -275,7 +280,7 @@ export default function TienDoPage() {
     );
   }, [pageTasks]);
 
-  // CÁC SỐ TRANG HIỂN THỊ
+  // SỐ TRANG HIỂN THỊ
   const pageNumbers = useMemo(() => {
     const maxVisible = 5;
 
@@ -362,7 +367,6 @@ export default function TienDoPage() {
         ? `Quý ${quarter}/${year}`
         : `Năm ${year}`;
 
-  // NÚT CHỌN THÁNG/QUÝ
   const periodButtonClass = (active: boolean) =>
     `flex h-10 items-center justify-center rounded-lg border px-3 text-xs font-bold transition sm:text-sm ${
       active
@@ -372,6 +376,18 @@ export default function TienDoPage() {
 
   const statCardClass =
     "min-w-0 rounded-xl border p-2.5 shadow-sm sm:p-3";
+
+  const firstItem =
+    filteredTasks.length === 0
+      ? 0
+      : pageSize === 0
+        ? 1
+        : (safeCurrentPage - 1) * pageSize + 1;
+
+  const lastItem =
+    pageSize === 0
+      ? filteredTasks.length
+      : Math.min(safeCurrentPage * pageSize, filteredTasks.length);
 
   return (
     <main className="min-h-screen bg-[#f4f8f5] text-slate-700">
@@ -427,6 +443,7 @@ export default function TienDoPage() {
                 Thống kê và đánh giá
               </span>
             </Link>
+            
 
             <a
               href="https://hopkhonggiaytd.vercel.app"
@@ -440,6 +457,14 @@ export default function TienDoPage() {
                 Phòng họp không giấy
               </span>
             </a>
+            <Link
+  href="/login"
+  title="Đăng nhập quản trị"
+  className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-50 sm:px-4 sm:text-sm"
+>
+  <ShieldCheck size={17} strokeWidth={2} />
+  <span>Đăng nhập</span>
+</Link>
           </nav>
         </div>
       </header>
@@ -448,7 +473,7 @@ export default function TienDoPage() {
         {/* TIÊU ĐỀ */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg font-extrabold tracking-tight text-emerald-900 xs:text-sm">
+            <h1 className="text-lg font-extrabold tracking-tight text-emerald-900">
               Tổng hợp tình hình thực hiện nhiệm vụ theo tháng và quý
             </h1>
           </div>
@@ -504,7 +529,6 @@ export default function TienDoPage() {
             </div>
           </div>
 
-          {/* CHỌN CHẾ ĐỘ THEO THÁNG / QUÝ */}
           <div className="mb-3 grid grid-cols-2 gap-2 sm:max-w-[360px]">
             <button
               onClick={() => setMode("thang")}
@@ -523,7 +547,6 @@ export default function TienDoPage() {
             </button>
           </div>
 
-          {/* CHỈ HIỆN CÁC Ô THÁNG/QUÝ KHI NGƯỜI DÙNG CHỌN */}
           {mode !== null && (
             <div className="mt-3 border-t border-slate-100 pt-3">
               {mode === "thang" ? (
@@ -541,7 +564,6 @@ export default function TienDoPage() {
                       <span className="text-[10px] font-medium leading-3 opacity-75">
                         THÁNG
                       </span>
-
                       <span className="text-sm font-extrabold leading-4">
                         {m}
                       </span>
@@ -561,7 +583,6 @@ export default function TienDoPage() {
                       }`}
                     >
                       <span className="text-xs font-medium">QUÝ</span>
-
                       <span className="text-base font-extrabold">
                         {q}
                       </span>
@@ -673,24 +694,18 @@ export default function TienDoPage() {
           </div>
         </section>
 
-        {/* 5 Ô THỐNG KÊ - CÙNG MỘT HÀNG */}
+        {/* THỐNG KÊ */}
         <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           <div className={`${statCardClass} border-slate-200 bg-white`}>
             <div className="flex items-center justify-between gap-1">
               <span className="text-[11px] font-semibold leading-4 text-slate-500 sm:text-xs">
                 Tổng nhiệm vụ
               </span>
-
-              <ClipboardList
-                size={16}
-                className="shrink-0 text-slate-400"
-              />
+              <ClipboardList size={16} className="shrink-0 text-slate-400" />
             </div>
-
             <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-800 sm:text-2xl">
               {stats.total}
             </div>
-
             <div className="mt-0.5 text-[10px] text-slate-400 sm:text-xs">
               Nhiệm vụ trong kỳ
             </div>
@@ -701,17 +716,11 @@ export default function TienDoPage() {
               <span className="text-[11px] font-semibold leading-4 text-emerald-700 sm:text-xs">
                 Hoàn thành đúng hạn
               </span>
-
-              <CheckCircle2
-                size={16}
-                className="shrink-0 text-emerald-600"
-              />
+              <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
             </div>
-
             <div className="mt-1 text-xl font-extrabold tabular-nums text-emerald-700 sm:text-2xl">
               {stats.onTime}
             </div>
-
             <div className="mt-0.5 text-[10px] text-emerald-700/70 sm:text-xs">
               Đúng thời hạn
             </div>
@@ -722,17 +731,11 @@ export default function TienDoPage() {
               <span className="text-[11px] font-semibold leading-4 text-amber-700 sm:text-xs">
                 Hoàn thành quá hạn
               </span>
-
-              <Clock3
-                size={16}
-                className="shrink-0 text-amber-600"
-              />
+              <Clock3 size={16} className="shrink-0 text-amber-600" />
             </div>
-
             <div className="mt-1 text-xl font-extrabold tabular-nums text-amber-700 sm:text-2xl">
               {stats.late}
             </div>
-
             <div className="mt-0.5 text-[10px] text-amber-700/70 sm:text-xs">
               Đã hoàn thành trễ hạn
             </div>
@@ -743,40 +746,26 @@ export default function TienDoPage() {
               <span className="text-[11px] font-semibold leading-4 text-rose-700 sm:text-xs">
                 Chưa hoàn thành
               </span>
-
-              <AlertCircle
-                size={16}
-                className="shrink-0 text-rose-600"
-              />
+              <AlertCircle size={16} className="shrink-0 text-rose-600" />
             </div>
-
             <div className="mt-1 text-xl font-extrabold tabular-nums text-rose-700 sm:text-2xl">
               {stats.incomplete}
             </div>
-
             <div className="mt-0.5 text-[10px] text-rose-700/70 sm:text-xs">
               Theo trạng thái hiện tại
             </div>
           </div>
 
-          <div
-            className={`${statCardClass} col-span-2 border-teal-100 bg-teal-50/70 sm:col-span-1`}
-          >
+          <div className={`${statCardClass} col-span-2 border-teal-100 bg-teal-50/70 sm:col-span-1`}>
             <div className="flex items-center justify-between gap-1">
               <span className="text-[11px] font-semibold leading-4 text-teal-700 sm:text-xs">
                 Tỷ lệ hoàn thành
               </span>
-
-              <CheckCircle2
-                size={16}
-                className="shrink-0 text-teal-600"
-              />
+              <CheckCircle2 size={16} className="shrink-0 text-teal-600" />
             </div>
-
             <div className="mt-1 text-xl font-extrabold tabular-nums text-teal-700 sm:text-2xl">
               {stats.rate}%
             </div>
-
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white">
               <div
                 className="h-full rounded-full bg-emerald-600 transition-all"
@@ -793,7 +782,6 @@ export default function TienDoPage() {
               <h2 className="font-bold text-slate-800">
                 Danh sách nhiệm vụ
               </h2>
-
               <p className="mt-0.5 text-xs text-slate-500">
                 {tenKy}
                 {field !== "all" ? ` · ${field}` : ""}
@@ -804,21 +792,22 @@ export default function TienDoPage() {
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-2 text-xs text-slate-500">
                 Hiển thị
-
                 <select
                   value={pageSize}
                   onChange={(e) => setPageSize(Number(e.target.value))}
-                  className="h-8 rounded-lg border border-slate-200 bg-white px-2 font-semibold text-slate-700 outline-none focus:border-emerald-500"
+                  className="h-9 rounded-lg border border-emerald-200 bg-emerald-50 px-3 font-bold text-emerald-800 outline-none focus:border-emerald-500"
                 >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                  <option value={0}>Tất cả</option>
                 </select>
-
                 nhiệm vụ/trang
               </label>
 
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+              <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">
                 {filteredTasks.length} nhiệm vụ
               </span>
             </div>
@@ -835,15 +824,10 @@ export default function TienDoPage() {
             </div>
           ) : filteredTasks.length === 0 ? (
             <div className="px-4 py-14 text-center">
-              <ClipboardList
-                size={34}
-                className="mx-auto mb-2 text-slate-300"
-              />
-
+              <ClipboardList size={34} className="mx-auto mb-2 text-slate-300" />
               <p className="font-semibold text-slate-600">
                 Không có nhiệm vụ phù hợp
               </p>
-
               <p className="mt-1 text-xs text-slate-400">
                 Hãy thay đổi thời gian hoặc bộ lọc để xem dữ liệu.
               </p>
@@ -855,115 +839,82 @@ export default function TienDoPage() {
                 <table className="w-full min-w-[1250px] border-collapse text-left text-sm">
                   <thead className="bg-emerald-50 text-xs font-bold text-emerald-900">
                     <tr>
-                      <th className="w-12 px-3 py-3 text-center">
-                        STT
-                      </th>
-
-                      <th className="min-w-[230px] px-3 py-3">
-                        Nhiệm vụ
-                      </th>
-
-                    
-                      <th className="min-w-[135px] px-3 py-3">
-                        Cán bộ thực hiện
-                      </th>
-
-                      <th className="min-w-[150px] px-3 py-3">
-                        Thường trực phụ trách
-                      </th>
-
-                      <th className="px-3 py-3">
-                        Ngày giao
-                      </th>
-
-                      <th className="px-3 py-3">
-                        Hạn hoàn thành
-                      </th>
-
-                      <th className="px-3 py-3">
-                        Ngày hoàn thành
-                      </th>
-
-                      <th className="min-w-[150px] px-3 py-3">
-                        Tiến độ
-                      </th>
+                      <th className="w-12 px-3 py-3 text-center">STT</th>
+                      <th className="min-w-[230px] px-3 py-3">Nhiệm vụ</th>
+                      <th className="min-w-[135px] px-3 py-3">Cán bộ thực hiện</th>
+                      <th className="min-w-[150px] px-3 py-3">Thường trực phụ trách</th>
+                      <th className="px-3 py-3">Ngày giao</th>
+                      <th className="px-3 py-3">Hạn hoàn thành</th>
+                      <th className="px-3 py-3">Ngày hoàn thành</th>
+                      <th className="min-w-[150px] px-3 py-3">Tiến độ</th>
                     </tr>
                   </thead>
 
                   {groupedTasks.map(([groupName, groupTasks]) => (
                     <tbody key={groupName}>
                       <tr className="border-y border-emerald-100 bg-emerald-50/60">
-                        <td
-                          colSpan={8}
-                          className="px-3 py-2 font-bold text-emerald-800"
-                        >
+                        <td colSpan={8} className="px-3 py-2 font-bold text-emerald-800">
                           {groupName}
-
                           <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-emerald-700">
                             {groupTasks.length}
                           </span>
                         </td>
                       </tr>
 
-                      {groupTasks.map((task, index) => (
-                        <tr
-                          key={task.id}
-                          className="border-b border-slate-100 transition hover:bg-emerald-50/40"
-                        >
-                          <td className="px-3 py-3 text-center text-slate-400">
-                            {(safeCurrentPage - 1) * pageSize + index + 1}
-                          </td>
+                      {groupTasks.map((task) => {
+                        const globalIndex = pageTasks.findIndex(
+                          (item) => item.id === task.id
+                        );
 
-                          <td className="px-3 py-3">
-                          
+                        return (
+                          <tr
+                            key={task.id}
+                            className="border-b border-slate-100 transition hover:bg-emerald-50/40"
+                          >
+                            <td className="px-3 py-3 text-center text-slate-400">
+                              {(pageSize === 0 ? 0 : (safeCurrentPage - 1) * pageSize) + globalIndex + 1}
+                            </td>
 
-                          <div className="w-full whitespace-normal break-words text-justify text-xs font-semibold leading-5 text-slate-700">
-  {task.ten || "—"}
-</div>
-
-
-
-                            {task.san_pham && (
-                              <div className="mt-1 line-clamp-2 text-xs text-slate-500">
-                                Sản phẩm: {task.san_pham}
+                            <td className="px-3 py-3">
+                              <div className="w-full whitespace-normal break-words text-justify text-xs font-semibold leading-5 text-slate-700">
+                                {task.ten || "—"}
                               </div>
-                            )}
-                          </td>
 
-                    
-                          {/* CÁN BỘ THỰC HIỆN */}
-                          <td className="px-3 py-3 text-xs text-slate-600">
-                            {task.can_bo || task.can_bo_tham_muu || "—"}
-                          </td>
+                              {task.san_pham && (
+                                <div className="mt-1 line-clamp-2 text-xs text-slate-500">
+                                  Sản phẩm: {task.san_pham}
+                                </div>
+                              )}
+                            </td>
 
-                          {/* THƯỜNG TRỰC PHỤ TRÁCH */}
-                          <td className="px-3 py-3 text-xs font-semibold text-emerald-800">
-                            {task.can_bo_phu_trach || "—"}
-                          </td>
+                            <td className="px-3 py-3 text-xs text-slate-600">
+                              {task.can_bo || task.can_bo_tham_muu || "—"}
+                            </td>
 
-                          <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
-                            {formatDate(task.ngay_giao)}
-                          </td>
+                            <td className="px-3 py-3 text-xs font-semibold text-emerald-800">
+                              {task.can_bo_phu_trach || "—"}
+                            </td>
 
-                          <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
-                            {formatDate(task.han_hoan_thanh)}
-                          </td>
+                            <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
+                              {formatDate(task.ngay_giao)}
+                            </td>
 
-                          <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
-                            {formatDate(task.ngay_hoan_thanh)}
-                          </td>
+                            <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
+                              {formatDate(task.han_hoan_thanh)}
+                            </td>
 
-                          <td className="px-3 py-3">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(
-                                task.tien_do
-                              )}`}
-                            >
-                              {task.tien_do || "Chưa cập nhật"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
+                            <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
+                              {formatDate(task.ngay_hoan_thanh)}
+                            </td>
+
+                            <td className="px-3 py-3">
+                              <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(task.tien_do)}`}>
+                                {task.tien_do || "Chưa cập nhật"}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   ))}
                 </table>
@@ -977,109 +928,86 @@ export default function TienDoPage() {
                       <span className="text-sm font-bold text-emerald-800">
                         {groupName}
                       </span>
-
                       <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-emerald-700">
                         {groupTasks.length}
                       </span>
                     </div>
 
                     <div className="space-y-2">
-                      {groupTasks.map((task, index) => (
-                        <article
-                          key={task.id}
-                          className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
-                        >
-                          <div className="flex items-start gap-2">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-xs font-bold text-emerald-700">
-                              {(safeCurrentPage - 1) * pageSize + index + 1}
-                            </span>
+                      {groupTasks.map((task) => {
+                        const globalIndex = pageTasks.findIndex(
+                          (item) => item.id === task.id
+                        );
 
-                            <div className="min-w-0 flex-1">
-                              <h3 className="text-sm font-bold leading-5 text-slate-800">
-                                {task.ten || "Chưa có tên nhiệm vụ"}
-                              </h3>
-
-                              <div className="mt-2">
-                                <span
-                                  className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(
-                                    task.tien_do
-                                  )}`}
-                                >
-                                  {task.tien_do || "Chưa cập nhật"}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-slate-100 pt-3 text-xs">
-                            {/* CÁN BỘ THỰC HIỆN */}
-                            <div>
-                              <div className="text-slate-400">
-                                Cán bộ thực hiện
-                              </div>
-
-                              <div className="mt-0.5 font-semibold text-slate-700">
-                                {task.can_bo ||
-                                  task.can_bo_tham_muu ||
-                                  "—"}
-                              </div>
-                            </div>
-
-                            {/* THƯỜNG TRỰC PHỤ TRÁCH */}
-                            <div>
-                              <div className="text-slate-400">
-                                Thường trực phụ trách
-                              </div>
-
-                              <div className="mt-0.5 font-semibold text-emerald-800">
-                                {task.can_bo_phu_trach || "—"}
-                              </div>
-                            </div>
-
-                            <div>
-                              <div className="text-slate-400">
-                                Ngày giao
-                              </div>
-
-                              <div className="mt-0.5 font-semibold text-slate-700">
-                                {formatDate(task.ngay_giao)}
-                              </div>
-                            </div>
-
-                            <div>
-                              <div className="text-slate-400">
-                                Hạn hoàn thành
-                              </div>
-
-                              <div className="mt-0.5 font-semibold text-slate-700">
-                                {formatDate(task.han_hoan_thanh)}
-                              </div>
-                            </div>
-
-                            <div>
-                              <div className="text-slate-400">
-                                Ngày hoàn thành
-                              </div>
-
-                              <div className="mt-0.5 font-semibold text-slate-700">
-                                {formatDate(task.ngay_hoan_thanh)}
-                              </div>
-                            </div>
-                          </div>
-
-                          {task.san_pham && (
-                            <div className="mt-3 border-t border-slate-100 pt-2 text-xs">
-                              <span className="text-slate-400">
-                                Sản phẩm:{" "}
+                        return (
+                          <article
+                            key={task.id}
+                            className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+                          >
+                            <div className="flex items-start gap-2">
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-xs font-bold text-emerald-700">
+                                {(pageSize === 0 ? 0 : (safeCurrentPage - 1) * pageSize) + globalIndex + 1}
                               </span>
 
-                              <span className="text-slate-700">
-                                {task.san_pham}
-                              </span>
+                              <div className="min-w-0 flex-1">
+                                <h3 className="text-sm font-bold leading-5 text-slate-800">
+                                  {task.ten || "Chưa có tên nhiệm vụ"}
+                                </h3>
+
+                                <div className="mt-2">
+                                  <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(task.tien_do)}`}>
+                                    {task.tien_do || "Chưa cập nhật"}
+                                  </span>
+                                </div>
+                              </div>
                             </div>
-                          )}
-                        </article>
-                      ))}
+
+                            <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-slate-100 pt-3 text-xs">
+                              <div>
+                                <div className="text-slate-400">Cán bộ thực hiện</div>
+                                <div className="mt-0.5 font-semibold text-slate-700">
+                                  {task.can_bo || task.can_bo_tham_muu || "—"}
+                                </div>
+                              </div>
+
+                              <div>
+                                <div className="text-slate-400">Thường trực phụ trách</div>
+                                <div className="mt-0.5 font-semibold text-emerald-800">
+                                  {task.can_bo_phu_trach || "—"}
+                                </div>
+                              </div>
+
+                              <div>
+                                <div className="text-slate-400">Ngày giao</div>
+                                <div className="mt-0.5 font-semibold text-slate-700">
+                                  {formatDate(task.ngay_giao)}
+                                </div>
+                              </div>
+
+                              <div>
+                                <div className="text-slate-400">Hạn hoàn thành</div>
+                                <div className="mt-0.5 font-semibold text-slate-700">
+                                  {formatDate(task.han_hoan_thanh)}
+                                </div>
+                              </div>
+
+                              <div>
+                                <div className="text-slate-400">Ngày hoàn thành</div>
+                                <div className="mt-0.5 font-semibold text-slate-700">
+                                  {formatDate(task.ngay_hoan_thanh)}
+                                </div>
+                              </div>
+                            </div>
+
+                            {task.san_pham && (
+                              <div className="mt-3 border-t border-slate-100 pt-2 text-xs">
+                                <span className="text-slate-400">Sản phẩm: </span>
+                                <span className="text-slate-700">{task.san_pham}</span>
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
@@ -1088,82 +1016,78 @@ export default function TienDoPage() {
               {/* PHÂN TRANG */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-3 py-3 sm:px-4">
                 <div className="text-xs text-slate-500">
-                  Hiển thị{" "}
-                  <span className="font-bold text-slate-700">
-                    {(safeCurrentPage - 1) * pageSize + 1}
-                  </span>
-
-                  {" – "}
-
-                  <span className="font-bold text-slate-700">
-                    {Math.min(
-                      safeCurrentPage * pageSize,
-                      filteredTasks.length
-                    )}
-                  </span>
-
-                  {" / "}
-
-                  <span className="font-bold text-slate-700">
-                    {filteredTasks.length}
-                  </span>
-
-                  {" nhiệm vụ"}
+                  {pageSize === 0 ? (
+                    <>
+                      Đang hiển thị toàn bộ{" "}
+                      <span className="font-bold text-slate-700">
+                        {filteredTasks.length}
+                      </span>{" "}
+                      nhiệm vụ
+                    </>
+                  ) : (
+                    <>
+                      Hiển thị{" "}
+                      <span className="font-bold text-slate-700">{firstItem}</span>
+                      {" – "}
+                      <span className="font-bold text-slate-700">{lastItem}</span>
+                      {" / "}
+                      <span className="font-bold text-slate-700">
+                        {filteredTasks.length}
+                      </span>{" "}
+                      nhiệm vụ
+                    </>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1">
-                  <button
-                    onClick={() => setCurrentPage(1)}
-                    disabled={safeCurrentPage === 1}
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Đầu
-                  </button>
-
-                  <button
-                    onClick={() =>
-                      setCurrentPage((p) => Math.max(1, p - 1))
-                    }
-                    disabled={safeCurrentPage === 1}
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Trước
-                  </button>
-
-                  {pageNumbers.map((page) => (
+                {pageSize !== 0 && totalPages > 1 && (
+                  <div className="flex flex-wrap items-center gap-1">
                     <button
-                      key={page}
-                      onClick={() => setCurrentPage(page)}
-                      className={`h-8 min-w-8 rounded-lg border px-2 text-xs font-bold transition ${
-                        safeCurrentPage === page
-                          ? "border-emerald-700 bg-emerald-700 text-white"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-800"
-                      }`}
+                      onClick={() => setCurrentPage(1)}
+                      disabled={safeCurrentPage === 1}
+                      className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      {page}
+                      Đầu
                     </button>
-                  ))}
 
-                  <button
-                    onClick={() =>
-                      setCurrentPage((p) =>
-                        Math.min(totalPages, p + 1)
-                      )
-                    }
-                    disabled={safeCurrentPage === totalPages}
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Sau
-                  </button>
+                    <button
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={safeCurrentPage === 1}
+                      className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Trước
+                    </button>
 
-                  <button
-                    onClick={() => setCurrentPage(totalPages)}
-                    disabled={safeCurrentPage === totalPages}
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Cuối
-                  </button>
-                </div>
+                    {pageNumbers.map((page) => (
+                      <button
+                        key={page}
+                        onClick={() => setCurrentPage(page)}
+                        className={`h-8 min-w-8 rounded-lg border px-2 text-xs font-bold transition ${
+                          safeCurrentPage === page
+                            ? "border-emerald-700 bg-emerald-700 text-white"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-800"
+                        }`}
+                      >
+                        {page}
+                      </button>
+                    ))}
+
+                    <button
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      disabled={safeCurrentPage === totalPages}
+                      className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Sau
+                    </button>
+
+                    <button
+                      onClick={() => setCurrentPage(totalPages)}
+                      disabled={safeCurrentPage === totalPages}
+                      className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Cuối
+                    </button>
+                  </div>
+                )}
               </div>
             </>
           )}

@@ -87,7 +87,11 @@ export default function LoginPage() {
       // Điều hướng theo quyền
       if (profile.role === "admin") {
         router.replace("/admin");
+      } else if (profile.ho_ten?.trim()) {
+        // Tài khoản cá nhân: cán bộ, lãnh đạo
+        router.replace("/cong-viec-cua-toi");
       } else {
+        // Giữ tương thích với các tài khoản lĩnh vực cũ
         switch (profile.linh_vuc_quan_ly) {
           case "pt_hoilhtn":
             router.replace("/user-phongtrao");
@@ -269,22 +273,20 @@ export default function LoginPage() {
                   </>
                 )}
               </button>
+
               <div className="mt-5 text-center">
-              <button
-  type="button"
-  onClick={() => router.push("/")}
-  className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 -mt-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50 hover:text-emerald-800 cursor-pointer"
->
-  <ArrowLeft size={17} />
-  Quay lại trang chủ
-</button>
-</div>
+                <button
+                  type="button"
+                  onClick={() => router.push("/")}
+                  className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 -mt-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50 hover:text-emerald-800 cursor-pointer"
+                >
+                  <ArrowLeft size={17} />
+                  Quay lại trang chủ
+                </button>
+              </div>
             </form>
           </div>
         </div>
-
-    
-
       </div>
     </main>
   );

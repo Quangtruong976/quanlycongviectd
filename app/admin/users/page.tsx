@@ -160,6 +160,8 @@ export default function AdminUsersPage() {
 
   const [search, setSearch] = useState("");
   const [filterField, setFilterField] = useState("all");
+  const [pageSize, setPageSize] = useState(20);
+  const [currentPage, setCurrentPage] = useState(1);
   const [mobileMenu, setMobileMenu] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
@@ -274,7 +276,30 @@ export default function AdminUsersPage() {
       return matchesSearch && matchesField;
     });
   }, [users, fields, search, filterField]);
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
 
+  const paginatedUsers = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredUsers.slice(start, start + pageSize);
+  }, [filteredUsers, currentPage, pageSize]);
+  
+  const startIndex =
+    filteredUsers.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  
+  const endIndex = Math.min(
+    currentPage * pageSize,
+    filteredUsers.length
+  );
+  
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, filterField, pageSize]);
+  
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
   const adminCount = users.filter((user) => user.role === "admin").length;
   const staffCount = users.filter((user) => user.role !== "admin").length;
   const lockedCount = users.filter(
@@ -960,165 +985,227 @@ export default function AdminUsersPage() {
               </select>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1250px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="bg-slate-50 text-[10px] font-extrabold tracking-wider text-slate-500">
-                    <th className="w-16 px-5 py-4 text-center">STT</th>
-                    <th className="px-4 py-4">CÁN BỘ</th>
-                    <th className="px-4 py-4">EMAIL ĐĂNG NHẬP</th>
-                    <th className="px-4 py-4">LĨNH VỰC CON ĐƯỢC BAO PHỦ</th>
-                    <th className="px-4 py-4">LĨNH VỰC LỚN</th>
-                    <th className="px-4 py-4">NHÓM QUYỀN</th>
-                    <th className="px-4 py-4">NGƯỜI QUẢN LÝ TRỰC TIẾP</th>
-                    <th className="px-4 py-4 text-center">TRẠNG THÁI</th>
-                    <th className="px-5 py-4 text-center">THAO TÁC</th>
-                  </tr>
-                </thead>
+        
+<div className="overflow-x-auto">
+  <table className="w-full table-fixed border-collapse text-left text-sm">
+    <thead>
+      <tr className="bg-slate-50 text-[10px] font-extrabold tracking-wider text-slate-500">
+        <th className="w-12 px-2 py-3 text-center">STT</th>
+        <th className="w-[23%] px-3 py-3">CÁN BỘ</th>
+        <th className="w-[29%] px-3 py-3">PHÂN CÔNG, NHÓM QUYỀN</th>
+        <th className="w-[19%] px-3 py-3">NGƯỜI QUẢN LÝ</th>
+        <th className="w-[13%] px-2 py-3 text-center">TRẠNG THÁI</th>
+        <th className="w-[116px] px-2 py-3 text-center">THAO TÁC</th>
+      </tr>
+    </thead>
 
-                <tbody>
-                  {loading ? (
-                    <tr>
-                      <td
-                        colSpan={9}
-                        className="px-5 py-14 text-center text-slate-500"
-                      >
-                        <RefreshCw
-                          size={22}
-                          className="mx-auto mb-2 animate-spin text-emerald-600"
-                        />
-                        Đang tải danh sách tài khoản...
-                      </td>
-                    </tr>
-                  ) : filteredUsers.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={9}
-                        className="px-5 py-14 text-center text-slate-500"
-                      >
-                        Không tìm thấy tài khoản phù hợp.
-                      </td>
-                    </tr>
+    <tbody>
+      {loading ? (
+        <tr>
+          <td colSpan={6} className="px-5 py-14 text-center text-slate-500">
+            <RefreshCw size={22} className="mx-auto mb-2 animate-spin text-emerald-600" />
+            Đang tải danh sách tài khoản...
+          </td>
+        </tr>
+      ) : paginatedUsers.length === 0 ? (
+        <tr>
+          <td colSpan={6} className="px-5 py-14 text-center text-slate-500">
+            Không tìm thấy tài khoản phù hợp.
+          </td>
+        </tr>
+      ) : (
+        paginatedUsers.map((user, index) => (
+          <tr
+            key={user.id}
+            className={`border-b border-slate-100 transition last:border-0 hover:bg-amber-100/70 ${
+              user.trang_thai === "tam_khoa" ? "bg-amber-50/40" : ""
+            }`}
+          >
+            <td className="px-2 py-3 text-center">
+              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-emerald-50 px-1.5 text-[10px] font-bold text-emerald-800">
+                {startIndex + index}
+              </span>
+            </td>
+
+            <td className="px-3 py-3">
+              <p className="break-words text-xs font-bold leading-5 text-slate-800">
+                {user.ho_ten || "Chưa cập nhật họ tên"}
+              </p>
+              <p className="mt-0.5 break-all text-[10px] leading-4 text-slate-400">
+                {user.email || "Chưa có email"}
+              </p>
+            </td>
+
+            <td className="px-3 py-3">
+              {user.role === "admin" ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-1 text-[10px] font-bold text-violet-700">
+                  <ShieldCheck size={12} />
+                  Quản trị viên
+                </span>
+              ) : (
+                <div className="space-y-1.5">
+                  <p className="break-words text-[11px] font-semibold leading-4 text-slate-700">
+                    {getParentFieldLabels(user)}
+                  </p>
+                  <p className="break-words text-[10px] leading-4 text-slate-500">
+                    {getAssignedFieldLabels(user)}
+                  </p>
+                  <span className="inline-flex max-w-full rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">
+                    {getGroupLabel(user.nhom_quyen)}
+                  </span>
+                </div>
+              )}
+            </td>
+
+            <td className="px-3 py-3">
+              <p className="break-words text-[11px] leading-4 text-slate-600">
+                {user.role === "admin" ? "—" : getManagerLabel(user)}
+              </p>
+            </td>
+
+            <td className="px-2 py-3 text-center">
+              {user.trang_thai === "tam_khoa" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-1 text-[10px] font-bold text-red-700">
+                  <Lock size={11} />
+                  Đã khóa
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">
+                  <CheckCircle2 size={11} />
+                  Hoạt động
+                </span>
+              )}
+            </td>
+
+            <td className="px-2 py-3">
+              <div className="flex items-center justify-center gap-0.5">
+                <button
+                  onClick={() => openEdit(user)}
+                  title="Chỉnh sửa thông tin"
+                  className="rounded-md p-1.5 text-blue-600 transition hover:bg-blue-50"
+                >
+                  <Pencil size={15} />
+                </button>
+
+                <button
+                  onClick={() => {
+                    setResetUser(user);
+                    setNewPassword("");
+                    setErrorMessage("");
+                  }}
+                  title="Đặt lại mật khẩu"
+                  className="rounded-md p-1.5 text-amber-600 transition hover:bg-amber-50"
+                >
+                  <LockKeyhole size={15} />
+                </button>
+
+                <button
+                  onClick={() => handleChangeStatus(user)}
+                  disabled={saving}
+                  title={
+                    user.trang_thai === "tam_khoa"
+                      ? "Mở khóa tài khoản"
+                      : "Tạm khóa tài khoản"
+                  }
+                  className={`rounded-md p-1.5 transition disabled:opacity-40 ${
+                    user.trang_thai === "tam_khoa"
+                      ? "text-emerald-600 hover:bg-emerald-50"
+                      : "text-red-600 hover:bg-red-50"
+                  }`}
+                >
+                  {user.trang_thai === "tam_khoa" ? (
+                    <Unlock size={15} />
                   ) : (
-                    filteredUsers.map((user, index) => (
-                      <tr
-                        key={user.id}
-                        className={`border-b border-slate-200 transition last:border-0 hover:bg-emerald-50 ${
-                          user.trang_thai === "tam_khoa" ? "bg-amber-50/40" : ""
-                        }`}
-                      >
-                        <td className="px-5 py-3.5 text-center">
-                          <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-md bg-emerald-100 px-2 text-[11px] font-bold text-emerald-800">
-                            {index + 1}
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-3.5">
-                          <p className="text-xs font-bold text-slate-800">
-                            {user.ho_ten || "Chưa cập nhật họ tên"}
-                          </p>
-                          <p className="mt-1 text-[10px] text-slate-400">
-                            ID: {user.id.slice(0, 8)}...
-                          </p>
-                        </td>
-
-                        <td className="px-4 py-3.5 text-xs text-slate-600">
-                          {user.email || "Chưa có email"}
-                        </td>
-
-                        <td className="px-4 py-3.5 text-xs text-slate-600">
-                          {user.role === "admin" ? "—" : getAssignedFieldLabels(user)}
-                        </td>
-
-                        <td className="px-4 py-3.5">
-                          <span className="inline-flex rounded-md bg-slate-100 px-2.5 py-1.5 text-[10px] font-semibold text-slate-600">
-                            {user.role === "admin" ? "—" : getParentFieldLabels(user)}
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-3.5">
-                          {user.role === "admin" ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-1.5 text-[10px] font-bold text-violet-700">
-                              <ShieldCheck size={13} />
-                              Quản trị viên
-                            </span>
-                          ) : (
-                            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1.5 text-[10px] font-bold text-emerald-700">
-                              {getGroupLabel(user.nhom_quyen)}
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3.5 text-xs text-slate-600">
-                          {user.role === "admin"
-                            ? "—"
-                            : getManagerLabel(user)}
-                        </td>
-
-                        <td className="px-4 py-3.5 text-center">
-                          {user.trang_thai === "tam_khoa" ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1.5 text-[10px] font-bold text-red-700">
-                              <Lock size={12} />
-                              Đã khóa
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1.5 text-[10px] font-bold text-emerald-700">
-                              <CheckCircle2 size={12} />
-                              Hoạt động
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="px-5 py-3.5">
-                          <div className="flex items-center justify-center gap-1">
-                            <button
-                              onClick={() => openEdit(user)}
-                              title="Chỉnh sửa thông tin"
-                              className="rounded-lg p-2 text-blue-600 transition hover:bg-blue-50"
-                            >
-                              <Pencil size={16} />
-                            </button>
-
-                            <button
-                              onClick={() => {
-                                setResetUser(user);
-                                setNewPassword("");
-                                setErrorMessage("");
-                              }}
-                              title="Đặt lại mật khẩu"
-                              className="rounded-lg p-2 text-amber-600 transition hover:bg-amber-50"
-                            >
-                              <LockKeyhole size={16} />
-                            </button>
-
-                            <button
-                              onClick={() => handleChangeStatus(user)}
-                              disabled={saving}
-                              title={
-                                user.trang_thai === "tam_khoa"
-                                  ? "Mở khóa tài khoản"
-                                  : "Tạm khóa tài khoản"
-                              }
-                              className={`rounded-lg p-2 transition disabled:opacity-40 ${
-                                user.trang_thai === "tam_khoa"
-                                  ? "text-emerald-600 hover:bg-emerald-50"
-                                  : "text-red-600 hover:bg-red-50"
-                              }`}
-                            >
-                              {user.trang_thai === "tam_khoa" ? (
-                                <Unlock size={16} />
-                              ) : (
-                                <Lock size={16} />
-                              )}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
+                    <Lock size={15} />
                   )}
-                </tbody>
-              </table>
-            </div>
+                </button>
+              </div>
+            </td>
+          </tr>
+        ))
+      )}
+    </tbody>
+  </table>
+</div>
+
+{/* THANH PHÂN TRANG */}
+<div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+  <div className="flex flex-wrap items-center gap-2">
+    <span className="text-[11px] text-slate-500">Hiển thị</span>
+
+    <select
+      value={pageSize}
+      onChange={(event) => setPageSize(Number(event.target.value))}
+      className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-emerald-500"
+    >
+      <option value={20}>20</option>
+      <option value={50}>50</option>
+      <option value={100}>100</option>
+    </select>
+
+    <span className="text-[11px] text-slate-500">
+      tài khoản mỗi trang
+    </span>
+
+    <span className="ml-1 text-[11px] text-slate-400">
+      · {startIndex}-{endIndex} / {filteredUsers.length} tài khoản
+    </span>
+  </div>
+
+  <div className="flex items-center justify-between gap-1 sm:justify-end">
+    <button
+      onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+      disabled={currentPage === 1 || loading}
+      className="h-8 rounded-md border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      Trước
+    </button>
+
+    {Array.from({ length: totalPages }, (_, index) => index + 1)
+      .filter((page) => {
+        return (
+          page === 1 ||
+          page === totalPages ||
+          Math.abs(page - currentPage) <= 1
+        );
+      })
+      .reduce<(number | string)[]>((pages, page, index, array) => {
+        if (index > 0 && page - array[index - 1] > 1) {
+          pages.push("...");
+        }
+        pages.push(page);
+        return pages;
+      }, [])
+      .map((page, index) =>
+        page === "..." ? (
+          <span key={`ellipsis-${index}`} className="px-1 text-xs text-slate-400">
+            ...
+          </span>
+        ) : (
+          <button
+            key={page}
+            onClick={() => setCurrentPage(Number(page))}
+            className={`h-8 min-w-8 rounded-md px-2 text-xs font-bold transition ${
+              currentPage === page
+                ? "bg-[#145c3b] text-white"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-emerald-50"
+            }`}
+          >
+            {page}
+          </button>
+        )
+      )}
+
+    <button
+      onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+      disabled={currentPage === totalPages || loading}
+      className="h-8 rounded-md border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      Sau
+    </button>
+  </div>
+</div>
+
 
             <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-3 sm:px-5">
               <p className="text-[10px] text-slate-400">

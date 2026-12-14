@@ -2,7 +2,7 @@
 "use client";
 
 import { supabase } from "@/lib/supabase";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, Fragment } from "react";
 import Link from "next/link";
 import {
   Home,
@@ -16,11 +16,12 @@ import {
   Award,
   X,
   CalendarDays,
+  ShieldCheck,
   ChartNoAxesCombined,
   Monitor,
   ChevronDown,
   ChevronUp,
-  CalendarCheck,
+  TrendingUp,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 
@@ -44,9 +45,11 @@ type ThongKe = {
   can_bo_tham_muu: string;
   tong: number;
   dungHan: number;
+  vuotTienDo: number;
   quaHan: number;
   chuaHT: number;
   diem: number;
+  tyLeVuot: number;
   xepLoai: string;
 };
 
@@ -58,6 +61,52 @@ const namThongKe = 2026;
 const getQuarter = (month: number | null) => {
   if (!month || month < 1 || month > 12) return null;
   return Math.ceil(month / 3);
+};
+
+const chuanHoaNgay = (value: string | null) =>
+  value ? value.slice(0, 10) : "";
+
+const laVuotTienDo = (item: RawItem) => {
+  const ngayHoanThanh = chuanHoaNgay(item.ngay_hoan_thanh);
+  const hanHoanThanh = chuanHoaNgay(item.han_hoan_thanh);
+
+  return Boolean(
+    ngayHoanThanh &&
+    hanHoanThanh &&
+    ngayHoanThanh < hanHoanThanh
+  );
+};
+
+const laQuaHan = (item: RawItem) => {
+  const ngayHoanThanh = chuanHoaNgay(item.ngay_hoan_thanh);
+  const hanHoanThanh = chuanHoaNgay(item.han_hoan_thanh);
+
+  if (ngayHoanThanh && hanHoanThanh) {
+    return ngayHoanThanh > hanHoanThanh;
+  }
+
+  if (ngayHoanThanh) return false;
+
+  return (item.tien_do || "").toLocaleLowerCase("vi").includes("quá hạn");
+};
+
+const laHoanThanh = (item: RawItem) => {
+  if (item.ngay_hoan_thanh) return true;
+
+  const status = (item.tien_do || "").toLocaleLowerCase("vi").trim();
+
+  return (
+    status.includes("hoàn thành đúng hạn") ||
+    status.includes("hoàn thành quá hạn") ||
+    (status.includes("đã hoàn thành") && !status.includes("chưa hoàn thành"))
+  );
+};
+
+const laDungHan = (item: RawItem) => {
+  if (!laHoanThanh(item)) return false;
+  if (laVuotTienDo(item) || laQuaHan(item)) return false;
+
+  return true;
 };
 
 const getColor = (xepLoai: string) => {
@@ -72,23 +121,36 @@ const getColor = (xepLoai: string) => {
 const tinhXepLoai = (
   tong: number,
   dungHan: number,
+  vuotTienDo: number,
   quaHan: number,
   chuaHT: number
 ) => {
   const diem =
     tong > 0
-      ? Math.round(((dungHan + quaHan * 0.5) / tong) * 100)
+      ? Math.round(
+          ((dungHan + vuotTienDo + quaHan * 0.5) / tong) * 100
+        )
       : 0;
+
+  const tyLeVuot = tong > 0 ? (vuotTienDo / tong) * 100 : 0;
 
   let xepLoai = "Không HTNV";
 
-  if (chuaHT === 0 && tong > 0) {
-    if (diem >= 90) xepLoai = "HTSXNV";
-    else if (diem >= 75) xepLoai = "HTTNV";
-    else if (diem >= 50) xepLoai = "HTNV";
+  if (tong > 0 && chuaHT === 0) {
+    if (diem >= 90 && tyLeVuot >= 30) {
+      xepLoai = "HTSXNV";
+    } else if (diem >= 75) {
+      xepLoai = "HTTNV";
+    } else if (diem >= 50) {
+      xepLoai = "HTNV";
+    }
   }
 
-  return { diem, xepLoai };
+  return {
+    diem,
+    tyLeVuot: Math.round(tyLeVuot * 10) / 10,
+    xepLoai,
+  };
 };
 
 const formatDate = (value: string | null) => {
@@ -123,22 +185,30 @@ export default function ThongKePage() {
     setLoading(true);
     setError("");
 
-    const { data, error: queryError } = await supabase
-      .from("nhiem_vu")
-      .select(
-        "id, ten, nam, quy, thang, loai_nhiem_vu, can_bo, can_bo_tham_muu, can_bo_phu_trach, tien_do, ngay_giao, han_hoan_thanh, ngay_hoan_thanh"
-      )
-      .eq("nam", namThongKe)
-      .limit(5000);
+    try {
+      const { data, error: queryError } = await supabase
+        .from("nhiem_vu")
+        .select(
+          "id, ten, nam, quy, thang, loai_nhiem_vu, can_bo, can_bo_tham_muu, can_bo_phu_trach, tien_do, ngay_giao, han_hoan_thanh, ngay_hoan_thanh"
+        )
+        .eq("nam", namThongKe)
+        .limit(5000);
 
-    if (queryError) {
-      setError("Không tải được dữ liệu: " + queryError.message);
+      if (queryError) {
+        setError("Không tải được dữ liệu: " + queryError.message);
+        setRawData([]);
+      } else {
+        setRawData((data || []) as RawItem[]);
+      }
+    } catch (err) {
+      setError(
+        "Có lỗi khi tải dữ liệu: " +
+          (err instanceof Error ? err.message : "Vui lòng thử lại.")
+      );
       setRawData([]);
-    } else {
-      setRawData((data || []) as RawItem[]);
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -155,7 +225,7 @@ export default function ThongKePage() {
     };
   }, [loadData]);
 
-  // Lọc nhiệm vụ theo kỳ thống kê.
+  // LỌC NHIỆM VỤ THEO KỲ
   const periodData = useMemo(() => {
     return rawData.filter((item) => {
       if (mode === "thang") {
@@ -167,7 +237,7 @@ export default function ThongKePage() {
     });
   }, [rawData, mode, thang, quy]);
 
-  // Xác định cán bộ được thống kê theo nhóm đánh giá.
+  // XÁC ĐỊNH CÁN BỘ THEO NHÓM ĐÁNH GIÁ
   const getCanBo = useCallback(
     (item: RawItem) => {
       return nhomDanhGia === "thuc_hien"
@@ -177,7 +247,7 @@ export default function ThongKePage() {
     [nhomDanhGia]
   );
 
-  // Tổng hợp riêng theo từng nhóm đánh giá.
+  // TỔNG HỢP VÀ XẾP LOẠI
   const data = useMemo(() => {
     const map: Record<
       string,
@@ -185,6 +255,7 @@ export default function ThongKePage() {
         can_bo_tham_muu: string;
         tong: number;
         dungHan: number;
+        vuotTienDo: number;
         quaHan: number;
         chuaHT: number;
       }
@@ -200,6 +271,7 @@ export default function ThongKePage() {
           can_bo_tham_muu: ten,
           tong: 0,
           dungHan: 0,
+          vuotTienDo: 0,
           quaHan: 0,
           chuaHT: 0,
         };
@@ -208,25 +280,24 @@ export default function ThongKePage() {
       const cb = map[ten];
       cb.tong++;
 
-      switch (item.tien_do) {
-        case "Hoàn thành đúng hạn":
-          cb.dungHan++;
-          break;
-
-        case "Hoàn thành quá hạn":
-          cb.quaHan++;
-          break;
-
-        default:
-          cb.chuaHT++;
-          break;
+      if (!laHoanThanh(item)) {
+        cb.chuaHT++;
+      } else if (laVuotTienDo(item)) {
+        cb.vuotTienDo++;
+      } else if (laQuaHan(item)) {
+        cb.quaHan++;
+      } else if (laDungHan(item)) {
+        cb.dungHan++;
+      } else {
+        cb.chuaHT++;
       }
     });
 
     const result: ThongKe[] = Object.values(map).map((cb) => {
-      const { diem, xepLoai } = tinhXepLoai(
+      const { diem, tyLeVuot, xepLoai } = tinhXepLoai(
         cb.tong,
         cb.dungHan,
+        cb.vuotTienDo,
         cb.quaHan,
         cb.chuaHT
       );
@@ -234,6 +305,7 @@ export default function ThongKePage() {
       return {
         ...cb,
         diem,
+        tyLeVuot,
         xepLoai,
       };
     });
@@ -241,6 +313,7 @@ export default function ThongKePage() {
     result.sort(
       (a, b) =>
         b.diem - a.diem ||
+        b.tyLeVuot - a.tyLeVuot ||
         a.can_bo_tham_muu.localeCompare(
           b.can_bo_tham_muu,
           "vi"
@@ -277,13 +350,11 @@ export default function ThongKePage() {
     if (!keyword) return data;
 
     return data.filter((item) =>
-      item.can_bo_tham_muu
-        .toLocaleLowerCase("vi")
-        .includes(keyword)
+      item.can_bo_tham_muu.toLocaleLowerCase("vi").includes(keyword)
     );
   }, [data, search, selectedCanBo]);
 
-  // Lấy danh sách nhiệm vụ cụ thể của cán bộ đang chọn.
+  // CHI TIẾT NHIỆM VỤ CỦA CÁN BỘ
   const getTasksForCanBo = useCallback(
     (name: string) => {
       return periodData.filter(
@@ -298,18 +369,37 @@ export default function ThongKePage() {
       (acc, item) => ({
         tong: acc.tong + item.tong,
         dungHan: acc.dungHan + item.dungHan,
+        vuotTienDo: acc.vuotTienDo + item.vuotTienDo,
         quaHan: acc.quaHan + item.quaHan,
         chuaHT: acc.chuaHT + item.chuaHT,
       }),
       {
         tong: 0,
         dungHan: 0,
+        vuotTienDo: 0,
         quaHan: 0,
         chuaHT: 0,
       }
     );
   }, [filteredData]);
 
+  const tongTyLeVuot =
+    totals.tong > 0
+      ? Math.round((totals.vuotTienDo / totals.tong) * 1000) / 10
+      : 0;
+
+  const tongDiem =
+    totals.tong > 0
+      ? Math.round(
+          ((totals.dungHan +
+            totals.vuotTienDo +
+            totals.quaHan * 0.5) /
+            totals.tong) *
+            100
+        )
+      : 0;
+
+  // XUẤT EXCEL
   const handleDownload = () => {
     if (filteredData.length === 0) {
       alert("Không có dữ liệu để tải xuống.");
@@ -328,9 +418,11 @@ export default function ThongKePage() {
         : "Thường trực phụ trách"]: item.can_bo_tham_muu,
       "Tổng nhiệm vụ": item.tong,
       "Hoàn thành đúng hạn": item.dungHan,
+      "Hoàn thành vượt tiến độ": item.vuotTienDo,
+      "Tỷ lệ vượt tiến độ (%)": item.tyLeVuot,
       "Hoàn thành quá hạn": item.quaHan,
       "Chưa hoàn thành": item.chuaHT,
-      Điểm: item.diem,
+      "Điểm đánh giá": item.diem,
       "Xếp loại": item.xepLoai,
     }));
 
@@ -341,9 +433,11 @@ export default function ThongKePage() {
       { wch: 30 },
       { wch: 16 },
       { wch: 22 },
+      { wch: 25 },
+      { wch: 20 },
       { wch: 22 },
       { wch: 20 },
-      { wch: 10 },
+      { wch: 16 },
       { wch: 18 },
     ];
 
@@ -387,23 +481,18 @@ export default function ThongKePage() {
       ? "Cán bộ thực hiện"
       : "Thường trực phụ trách";
 
-  // Thành phần hiển thị chi tiết nhiệm vụ.
+  // CHI TIẾT NHIỆM VỤ
   const renderTaskDetails = (name: string) => {
     const tasks = getTasksForCanBo(name);
 
-    const dungHan = tasks.filter(
-      (item) => item.tien_do === "Hoàn thành đúng hạn"
-    );
-
+    const vuotTienDo = tasks.filter(laVuotTienDo);
     const quaHan = tasks.filter(
-      (item) => item.tien_do === "Hoàn thành quá hạn"
+      (item) => laHoanThanh(item) && laQuaHan(item)
     );
-
-    const chuaHT = tasks.filter(
-      (item) =>
-        item.tien_do !== "Hoàn thành đúng hạn" &&
-        item.tien_do !== "Hoàn thành quá hạn"
+    const dungHan = tasks.filter(
+      (item) => laHoanThanh(item) && laDungHan(item)
     );
+    const chuaHT = tasks.filter((item) => !laHoanThanh(item));
 
     const renderGroup = (
       title: string,
@@ -413,7 +502,7 @@ export default function ThongKePage() {
       emptyText: string
     ) => (
       <div className="mb-4 last:mb-0">
-        <div className={`flex items-center gap-2 mb-2 font-bold text-sm ${color}`}>
+        <div className={`mb-2 flex items-center gap-2 text-sm font-bold ${color}`}>
           {icon}
           <span>{title}</span>
           <span className="rounded-full bg-white/80 px-2 py-0.5 text-xs">
@@ -422,7 +511,7 @@ export default function ThongKePage() {
         </div>
 
         {items.length === 0 ? (
-          <p className="text-xs text-slate-400 italic pl-6">
+          <p className="pl-6 text-xs italic text-slate-400">
             {emptyText}
           </p>
         ) : (
@@ -433,12 +522,12 @@ export default function ThongKePage() {
                 className="rounded-lg border border-slate-200 bg-white p-3"
               >
                 <div className="flex items-start gap-2">
-                  <span className="shrink-0 text-xs font-bold text-slate-400 mt-0.5">
+                  <span className="mt-0.5 shrink-0 text-xs font-bold text-slate-400">
                     {index + 1}.
                   </span>
 
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-slate-800 break-words">
+                    <div className="break-words text-sm font-semibold text-slate-800">
                       {task.ten || "Chưa có tên nhiệm vụ"}
                     </div>
 
@@ -448,7 +537,7 @@ export default function ThongKePage() {
                       </div>
                     )}
 
-                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs text-slate-500">
+                    <div className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-xs text-slate-500 sm:grid-cols-3">
                       <div>
                         <span className="font-medium text-slate-600">
                           Ngày giao:{" "}
@@ -481,9 +570,9 @@ export default function ThongKePage() {
 
     return (
       <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <div className="font-bold text-sm text-emerald-900">
-            <ClipboardList size={16} className="inline mr-2" />
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm font-bold text-emerald-900">
+            <ClipboardList size={16} className="mr-2 inline" />
             DANH SÁCH NHIỆM VỤ: {name}
           </div>
 
@@ -491,6 +580,14 @@ export default function ThongKePage() {
             {tenKy}/2026 · {tasks.length} nhiệm vụ
           </span>
         </div>
+
+        {renderGroup(
+          "HOÀN THÀNH VƯỢT TIẾN ĐỘ",
+          vuotTienDo,
+          "text-teal-700",
+          <TrendingUp size={16} />,
+          "Không có nhiệm vụ hoàn thành vượt tiến độ."
+        )}
 
         {renderGroup(
           "HOÀN THÀNH ĐÚNG HẠN",
@@ -520,7 +617,7 @@ export default function ThongKePage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-700">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-700">
       {/* HEADER */}
       <header className="sticky top-0 z-30 border-b border-emerald-900 bg-emerald-800 text-white shadow-md">
         <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-3 px-3 py-3 sm:px-5 lg:px-7">
@@ -536,7 +633,7 @@ export default function ThongKePage() {
                 TỈNH ĐOÀN LÂM ĐỒNG
               </div>
               <div className="text-xs text-emerald-100">
-                Theo dõi tiến độ công việc
+                Thống kê và đánh giá kết quả công việc
               </div>
             </div>
           </Link>
@@ -563,7 +660,7 @@ export default function ThongKePage() {
             <Link
               href="/thong-ke"
               title="Thống kê và đánh giá"
-              className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold text-emerald-50 transition hover:bg-white/15 hover:text-white sm:px-3 sm:text-sm"
+              className="flex items-center gap-1.5 rounded-lg bg-white/15 px-2 py-2 text-xs font-semibold text-white sm:px-3 sm:text-sm"
             >
               <ChartNoAxesCombined size={17} strokeWidth={2} />
               <span className="hidden lg:inline">
@@ -583,20 +680,28 @@ export default function ThongKePage() {
                 Phòng họp không giấy
               </span>
             </a>
+            <Link
+  href="/login"
+  title="Đăng nhập quản trị"
+  className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-50 sm:px-4 sm:text-sm"
+>
+  <ShieldCheck size={17} strokeWidth={2} />
+  <span>Đăng nhập</span>
+</Link>
           </nav>
         </div>
       </header>
 
       {/* MAIN */}
-      <main className="flex-1 w-full max-w-7xl mx-auto p-3 md:p-5">
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 md:p-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 p-3 md:p-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
           {/* TITLE */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-lg font-bold text-emerald-900">
                 Thống kê, đánh giá kết quả thực hiện nhiệm vụ cá nhân
               </h2>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="mt-1 text-sm text-slate-500">
                 Kết quả quý là căn cứ đánh giá chính thức; kết quả tháng dùng để theo dõi, tham khảo.
               </p>
             </div>
@@ -605,19 +710,16 @@ export default function ThongKePage() {
               <button
                 onClick={loadData}
                 disabled={loading}
-                className="h-10 px-3 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 flex items-center gap-2 text-sm font-medium disabled:opacity-50"
+                className="flex h-10 items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
               >
-                <RefreshCw
-                  size={16}
-                  className={loading ? "animate-spin" : ""}
-                />
+                <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
                 Làm mới
               </button>
 
               <button
                 onClick={handleDownload}
                 disabled={loading || filteredData.length === 0}
-                className="h-10 px-3 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 flex items-center gap-2 text-sm font-medium disabled:opacity-50"
+                className="flex h-10 items-center gap-2 rounded-lg bg-emerald-700 px-3 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
               >
                 <Download size={16} />
                 Xuất Excel
@@ -627,14 +729,14 @@ export default function ThongKePage() {
 
           {/* CHỌN NHÓM ĐÁNH GIÁ */}
           <div className="mb-5 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 md:p-4">
-            <div className="flex items-center gap-2 mb-3">
+            <div className="mb-3 flex items-center gap-2">
               <Award size={18} className="text-emerald-700" />
               <h3 className="font-bold text-emerald-900">
                 Chọn nhóm đánh giá
               </h3>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
                 onClick={() => {
                   setNhomDanhGia("thuc_hien");
@@ -650,13 +752,9 @@ export default function ThongKePage() {
                   <ClipboardList size={17} />
                   Cán bộ thực hiện
                 </span>
-                <span
-                  className={`block mt-1 text-xs font-normal ${
-                    nhomDanhGia === "thuc_hien"
-                      ? "text-emerald-100"
-                      : "text-slate-400"
-                  }`}
-                >
+                <span className={`mt-1 block text-xs font-normal ${
+                  nhomDanhGia === "thuc_hien" ? "text-emerald-100" : "text-slate-400"
+                }`}>
                   Đánh giá kết quả tham mưu, triển khai
                 </span>
               </button>
@@ -676,13 +774,9 @@ export default function ThongKePage() {
                   <Award size={17} />
                   Thường trực phụ trách
                 </span>
-                <span
-                  className={`block mt-1 text-xs font-normal ${
-                    nhomDanhGia === "phu_trach"
-                      ? "text-emerald-100"
-                      : "text-slate-400"
-                  }`}
-                >
+                <span className={`mt-1 block text-xs font-normal ${
+                  nhomDanhGia === "phu_trach" ? "text-emerald-100" : "text-slate-400"
+                }`}>
                   Đánh giá trách nhiệm theo dõi, chỉ đạo
                 </span>
               </button>
@@ -690,8 +784,8 @@ export default function ThongKePage() {
           </div>
 
           {/* CHỌN KỲ */}
-          <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 md:p-4 mb-5">
-            <div className="flex items-center gap-2 mb-3">
+          <div className="mb-5 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 md:p-4">
+            <div className="mb-3 flex items-center gap-2">
               <CalendarDays size={18} className="text-emerald-700" />
               <h3 className="font-bold text-emerald-900">
                 Chọn kỳ thống kê
@@ -701,7 +795,7 @@ export default function ThongKePage() {
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => changeMode("quy")}
-                className={`px-5 py-2 rounded-lg border text-sm font-semibold transition ${
+                className={`rounded-lg border px-5 py-2 text-sm font-semibold transition ${
                   mode === "quy"
                     ? "border-emerald-700 !bg-emerald-700 !text-white shadow-sm"
                     : "border-slate-200 !bg-white text-slate-600 hover:border-emerald-500 hover:text-emerald-700"
@@ -712,7 +806,7 @@ export default function ThongKePage() {
 
               <button
                 onClick={() => changeMode("thang")}
-                className={`px-5 py-2 rounded-lg border text-sm font-semibold transition ${
+                className={`rounded-lg border px-5 py-2 text-sm font-semibold transition ${
                   mode === "thang"
                     ? "border-emerald-700 !bg-emerald-700 !text-white shadow-sm"
                     : "border-slate-200 !bg-white text-slate-600 hover:border-emerald-500 hover:text-emerald-700"
@@ -724,7 +818,7 @@ export default function ThongKePage() {
 
             {showPeriodPicker && mode === "quy" && (
               <div className="mt-4 border-t border-emerald-100 pt-4">
-                <label className="block text-xs font-semibold text-slate-600 mb-2">
+                <label className="mb-2 block text-xs font-semibold text-slate-600">
                   Chọn quý đánh giá
                 </label>
 
@@ -747,7 +841,7 @@ export default function ThongKePage() {
                   ))}
                 </div>
 
-                <p className="text-xs text-emerald-800 mt-2">
+                <p className="mt-2 text-xs text-emerald-800">
                   Kết quả được tổng hợp trên toàn bộ nhiệm vụ thuộc Quý {quy}, không lấy riêng tháng cuối quý.
                 </p>
               </div>
@@ -755,7 +849,7 @@ export default function ThongKePage() {
 
             {showPeriodPicker && mode === "thang" && (
               <div className="mt-4 border-t border-emerald-100 pt-4">
-                <label className="block text-xs font-semibold text-slate-600 mb-2">
+                <label className="mb-2 block text-xs font-semibold text-slate-600">
                   Chọn tháng tham khảo
                 </label>
 
@@ -765,7 +859,7 @@ export default function ThongKePage() {
                     setThang(e.target.value);
                     resetFilter();
                   }}
-                  className="w-full md:w-64 h-10 border border-slate-300 rounded-lg px-3 text-sm bg-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 md:w-64"
                 >
                   {Array.from({ length: 12 }, (_, i) => (
                     <option key={i + 1} value={i + 1}>
@@ -774,17 +868,17 @@ export default function ThongKePage() {
                   ))}
                 </select>
 
-                <p className="text-xs text-slate-500 mt-2">
+                <p className="mt-2 text-xs text-slate-500">
                   Số liệu tháng chỉ phục vụ theo dõi tiến độ, không thay thế kết quả đánh giá quý.
                 </p>
               </div>
             )}
           </div>
 
-          {/* FILTER */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-5">
+          {/* TÌM KIẾM */}
+          <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="relative">
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-600">
                 Tìm {nhomDanhGia === "thuc_hien" ? "cán bộ thực hiện" : "Thường trực phụ trách"}
               </label>
 
@@ -803,11 +897,11 @@ export default function ThongKePage() {
                     setSelectedCanBo("");
                     setExpandedCanBo("");
                   }}
-                  className="w-full h-11 border border-slate-300 rounded-lg pl-10 pr-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                  className="h-11 w-full rounded-lg border border-slate-300 pl-10 pr-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
                 />
 
                 {search && !selectedCanBo && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto z-20">
+                  <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
                     {suggestedNames.length > 0 ? (
                       suggestedNames.map((name) => (
                         <button
@@ -818,7 +912,7 @@ export default function ThongKePage() {
                             setSearch(name);
                             setExpandedCanBo("");
                           }}
-                          className="w-full text-left px-3 py-2.5 text-sm hover:bg-emerald-50"
+                          className="w-full px-3 py-2.5 text-left text-sm hover:bg-emerald-50"
                         >
                           {name}
                         </button>
@@ -834,24 +928,24 @@ export default function ThongKePage() {
             </div>
 
             <div className="flex flex-col">
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-600">
                 Kỳ đang thống kê
               </label>
-              <div className="h-11 rounded-lg border border-slate-200 bg-slate-50 px-3 flex items-center text-sm font-semibold text-emerald-800">
+              <div className="flex h-11 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-emerald-800">
                 {tenKy}/2026
               </div>
             </div>
           </div>
 
           {selectedCanBo && (
-            <div className="flex items-center gap-2 mb-4 text-sm">
+            <div className="mb-4 flex items-center gap-2 text-sm">
               <span className="text-slate-500">Đang lọc:</span>
-              <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 font-semibold">
+              <span className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">
                 {selectedCanBo}
               </span>
               <button
                 onClick={resetFilter}
-                className="text-slate-500 hover:text-rose-600 flex items-center gap-1"
+                className="flex items-center gap-1 text-slate-500 hover:text-rose-600"
               >
                 <X size={15} />
                 Bỏ lọc
@@ -859,51 +953,64 @@ export default function ThongKePage() {
             </div>
           )}
 
-          {/* SUMMARY */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+          {/* TỔNG HỢP */}
+          <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <div className="flex items-center gap-2 text-slate-500 text-xs font-medium">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
                 <ClipboardList size={16} />
                 Tổng nhiệm vụ
               </div>
-              <div className="text-2xl font-bold text-slate-800 mt-2">
+              <div className="mt-2 text-2xl font-bold text-slate-800">
                 {totals.tong}
               </div>
             </div>
 
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
-              <div className="flex items-center gap-2 text-emerald-700 text-xs font-medium">
-                <CheckCircle2 size={16} />
-                Hoàn thành đúng hạn
+            <div className="rounded-xl border border-teal-100 bg-teal-50/70 p-3">
+              <div className="flex items-center gap-2 text-xs font-medium text-teal-700">
+                <TrendingUp size={16} />
+                Vượt tiến độ
               </div>
-              <div className="text-2xl font-bold text-emerald-700 mt-2">
+              <div className="mt-2 text-2xl font-bold text-teal-700">
+                {totals.vuotTienDo}
+              </div>
+              <div className="mt-1 text-xs text-teal-700">
+                Tỷ lệ {tongTyLeVuot}%
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
+              <div className="flex items-center gap-2 text-xs font-medium text-emerald-700">
+                <CheckCircle2 size={16} />
+                Đúng hạn
+              </div>
+              <div className="mt-2 text-2xl font-bold text-emerald-700">
                 {totals.dungHan}
               </div>
             </div>
 
             <div className="rounded-xl border border-amber-100 bg-amber-50/70 p-3">
-              <div className="flex items-center gap-2 text-amber-700 text-xs font-medium">
+              <div className="flex items-center gap-2 text-xs font-medium text-amber-700">
                 <Clock3 size={16} />
-                Hoàn thành quá hạn
+                Quá hạn
               </div>
-              <div className="text-2xl font-bold text-amber-700 mt-2">
+              <div className="mt-2 text-2xl font-bold text-amber-700">
                 {totals.quaHan}
               </div>
             </div>
 
             <div className="rounded-xl border border-rose-100 bg-rose-50/70 p-3">
-              <div className="flex items-center gap-2 text-rose-700 text-xs font-medium">
+              <div className="flex items-center gap-2 text-xs font-medium text-rose-700">
                 <AlertCircle size={16} />
                 Chưa hoàn thành
               </div>
-              <div className="text-2xl font-bold text-rose-700 mt-2">
+              <div className="mt-2 text-2xl font-bold text-rose-700">
                 {totals.chuaHT}
               </div>
             </div>
           </div>
 
-          {/* TABLE TITLE */}
-          <div className="flex items-center justify-between gap-3 mb-3">
+          {/* BẢNG KẾT QUẢ */}
+          <div className="mb-3 flex items-center justify-between gap-3">
             <div>
               <h3 className="font-bold text-slate-800">
                 {nhomDanhGia === "thuc_hien"
@@ -911,12 +1018,12 @@ export default function ThongKePage() {
                   : "Kết quả đánh giá Thường trực phụ trách"}
                 {" "}— {mode === "quy" ? "theo quý" : "theo tháng"}
               </h3>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="mt-1 text-xs text-slate-500">
                 {tenKy}/2026 · {filteredData.length} cá nhân
               </p>
             </div>
             <div className="text-xs text-slate-500">
-              Điểm tối đa: 100
+              Điểm tổng hợp: {tongDiem}/100
             </div>
           </div>
 
@@ -925,19 +1032,19 @@ export default function ThongKePage() {
               {error}
             </div>
           ) : loading ? (
-            <div className="text-center py-12 text-slate-500">
+            <div className="py-12 text-center text-slate-500">
               Đang tải dữ liệu...
             </div>
           ) : filteredData.length === 0 ? (
-            <div className="text-center py-12 rounded-xl border border-dashed border-slate-300 bg-slate-50">
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-12 text-center">
               <ClipboardList
-                className="mx-auto text-slate-300 mb-2"
+                className="mx-auto mb-2 text-slate-300"
                 size={32}
               />
               <p className="font-medium text-slate-600">
                 Chưa có dữ liệu đánh giá
               </p>
-              <p className="text-sm text-slate-400 mt-1">
+              <p className="mt-1 text-sm text-slate-400">
                 {tenKy}/2026 chưa có nhiệm vụ được phân công cho nhóm {tenNhom.toLowerCase()}.
               </p>
             </div>
@@ -963,86 +1070,63 @@ export default function ThongKePage() {
                         aria-expanded={isExpanded}
                         className="w-full text-left"
                       >
-                        <div className="flex items-center justify-between gap-2 mb-3">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-sm font-bold text-emerald-700 shrink-0">
+                        <div className="mb-3 flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="shrink-0 text-sm font-bold text-emerald-700">
                               {index + 1}.
                             </span>
-                            <div className="font-bold text-sm text-slate-800 break-words">
+                            <div className="break-words text-sm font-bold text-slate-800">
                               {cb.can_bo_tham_muu}
                             </div>
                           </div>
 
                           <div className="shrink-0 text-emerald-700">
-                            {isExpanded ? (
-                              <ChevronUp size={19} />
-                            ) : (
-                              <ChevronDown size={19} />
-                            )}
+                            {isExpanded ? <ChevronUp size={19} /> : <ChevronDown size={19} />}
                           </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                           <div>
-                            <div className="text-[11px] text-slate-500">
-                              Tổng nhiệm vụ
-                            </div>
-                            <div className="mt-0.5 text-sm font-bold text-slate-800">
-                              {cb.tong}
+                            <div className="text-[11px] text-slate-500">Tổng nhiệm vụ</div>
+                            <div className="mt-0.5 text-sm font-bold text-slate-800">{cb.tong}</div>
+                          </div>
+
+                          <div>
+                            <div className="text-[11px] text-teal-700">Vượt tiến độ</div>
+                            <div className="mt-0.5 text-sm font-bold text-teal-700">
+                              {cb.vuotTienDo} ({cb.tyLeVuot}%)
                             </div>
                           </div>
 
                           <div>
-                            <div className="text-[11px] text-slate-500">
-                              Hoàn thành đúng hạn
-                            </div>
-                            <div className="mt-0.5 text-sm font-bold text-emerald-700">
-                              {cb.dungHan}
-                            </div>
+                            <div className="text-[11px] text-slate-500">Hoàn thành đúng hạn</div>
+                            <div className="mt-0.5 text-sm font-bold text-emerald-700">{cb.dungHan}</div>
                           </div>
 
                           <div>
-                            <div className="text-[11px] text-slate-500">
-                              Hoàn thành quá hạn
-                            </div>
-                            <div className="mt-0.5 text-sm font-bold text-amber-700">
-                              {cb.quaHan}
-                            </div>
+                            <div className="text-[11px] text-slate-500">Hoàn thành quá hạn</div>
+                            <div className="mt-0.5 text-sm font-bold text-amber-700">{cb.quaHan}</div>
                           </div>
 
                           <div>
-                            <div className="text-[11px] text-slate-500">
-                              Chưa hoàn thành
-                            </div>
-                            <div className="mt-0.5 text-sm font-bold text-rose-700">
-                              {cb.chuaHT}
-                            </div>
+                            <div className="text-[11px] text-slate-500">Chưa hoàn thành</div>
+                            <div className="mt-0.5 text-sm font-bold text-rose-700">{cb.chuaHT}</div>
                           </div>
 
                           <div>
-                            <div className="text-[11px] text-slate-500">
-                              Điểm
-                            </div>
-                            <div className="mt-0.5 text-sm font-bold text-slate-800">
-                              {cb.diem}/100
-                            </div>
+                            <div className="text-[11px] text-slate-500">Điểm</div>
+                            <div className="mt-0.5 text-sm font-bold text-slate-800">{cb.diem}/100</div>
                           </div>
 
-                          <div>
-                            <div className="text-[11px] text-slate-500 mb-1">
-                              Đánh giá
-                            </div>
-                            <span
-                              className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${getColor(
-                                cb.xepLoai
-                              )}`}
-                            >
+                          <div className="col-span-2">
+                            <div className="mb-1 text-[11px] text-slate-500">Đánh giá</div>
+                            <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${getColor(cb.xepLoai)}`}>
                               {cb.xepLoai}
                             </span>
                           </div>
                         </div>
 
-                        <div className="mt-3 pt-2 border-t border-emerald-100 flex items-center justify-center gap-1 text-xs font-semibold text-emerald-700">
+                        <div className="mt-3 flex items-center justify-center gap-1 border-t border-emerald-100 pt-2 text-xs font-semibold text-emerald-700">
                           <ClipboardList size={14} />
                           {isExpanded ? "Thu gọn nhiệm vụ" : "Nhấn để xem nhiệm vụ"}
                         </div>
@@ -1053,83 +1137,59 @@ export default function ThongKePage() {
                   );
                 })}
 
-                {/* TỔNG CỘNG TRÊN ĐIỆN THOẠI */}
+                {/* TỔNG CỘNG MOBILE */}
                 <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <div className="font-bold text-sm text-slate-800 mb-3">
+                  <div className="mb-3 text-sm font-bold text-slate-800">
                     TỔNG CỘNG
                   </div>
 
                   <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                     <div>
-                      <div className="text-[11px] text-slate-500">
-                        Tổng nhiệm vụ
-                      </div>
-                      <div className="mt-0.5 text-sm font-bold text-slate-800">
-                        {totals.tong}
+                      <div className="text-[11px] text-slate-500">Tổng nhiệm vụ</div>
+                      <div className="mt-0.5 text-sm font-bold text-slate-800">{totals.tong}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-teal-700">Vượt tiến độ</div>
+                      <div className="mt-0.5 text-sm font-bold text-teal-700">
+                        {totals.vuotTienDo} ({tongTyLeVuot}%)
                       </div>
                     </div>
-
                     <div>
-                      <div className="text-[11px] text-slate-500">
-                        Hoàn thành đúng hạn
-                      </div>
-                      <div className="mt-0.5 text-sm font-bold text-emerald-700">
-                        {totals.dungHan}
-                      </div>
+                      <div className="text-[11px] text-slate-500">Hoàn thành đúng hạn</div>
+                      <div className="mt-0.5 text-sm font-bold text-emerald-700">{totals.dungHan}</div>
                     </div>
-
                     <div>
-                      <div className="text-[11px] text-slate-500">
-                        Hoàn thành quá hạn
-                      </div>
-                      <div className="mt-0.5 text-sm font-bold text-amber-700">
-                        {totals.quaHan}
-                      </div>
+                      <div className="text-[11px] text-slate-500">Hoàn thành quá hạn</div>
+                      <div className="mt-0.5 text-sm font-bold text-amber-700">{totals.quaHan}</div>
                     </div>
-
                     <div>
-                      <div className="text-[11px] text-slate-500">
-                        Chưa hoàn thành
-                      </div>
-                      <div className="mt-0.5 text-sm font-bold text-rose-700">
-                        {totals.chuaHT}
-                      </div>
+                      <div className="text-[11px] text-slate-500">Chưa hoàn thành</div>
+                      <div className="mt-0.5 text-sm font-bold text-rose-700">{totals.chuaHT}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-slate-500">Điểm tổng hợp</div>
+                      <div className="mt-0.5 text-sm font-bold text-slate-800">{tongDiem}/100</div>
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* DESKTOP */}
-              <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
-                <table className="min-w-[850px] w-full text-sm">
+              <div className="hidden overflow-x-auto rounded-lg border border-slate-200 md:block">
+                <table className="w-full min-w-[1100px] text-sm">
                   <thead>
                     <tr className="bg-emerald-50 text-emerald-900">
-                      <th className="border-b border-slate-200 px-3 py-3 text-center w-12">
-                        STT
-                      </th>
+                      <th className="w-12 border-b border-slate-200 px-3 py-3 text-center">STT</th>
                       <th className="border-b border-slate-200 px-3 py-3 text-left">
-                        {nhomDanhGia === "thuc_hien"
-                          ? "Cán bộ thực hiện"
-                          : "Thường trực phụ trách"}
+                        {nhomDanhGia === "thuc_hien" ? "Cán bộ thực hiện" : "Thường trực phụ trách"}
                       </th>
-                      <th className="border-b border-slate-200 px-3 py-3 text-center">
-                        Tổng NV
-                      </th>
-                      <th className="border-b border-slate-200 px-3 py-3 text-center">
-                        Đúng hạn
-                      </th>
-                      <th className="border-b border-slate-200 px-3 py-3 text-center">
-                        Quá hạn
-                      </th>
-                      <th className="border-b border-slate-200 px-3 py-3 text-center">
-                        Chưa HT
-                      </th>
-                      <th className="border-b border-slate-200 px-3 py-3 text-center">
-                        Điểm
-                      </th>
-                      <th className="border-b border-slate-200 px-3 py-3 text-center">
-                        Đánh giá
-                      </th>
+                      <th className="border-b border-slate-200 px-3 py-3 text-center">Tổng NV</th>
+                      <th className="border-b border-slate-200 px-3 py-3 text-center">Vượt tiến độ</th>
+                      <th className="border-b border-slate-200 px-3 py-3 text-center">Đúng hạn</th>
+                      <th className="border-b border-slate-200 px-3 py-3 text-center">Quá hạn</th>
+                      <th className="border-b border-slate-200 px-3 py-3 text-center">Chưa HT</th>
+                      <th className="border-b border-slate-200 px-3 py-3 text-center">Điểm</th>
+                      <th className="border-b border-slate-200 px-3 py-3 text-center">Đánh giá</th>
                     </tr>
                   </thead>
 
@@ -1138,15 +1198,12 @@ export default function ThongKePage() {
                       const isExpanded = expandedCanBo === cb.can_bo_tham_muu;
 
                       return (
-                        <>
+                        <Fragment key={`can-bo-${cb.can_bo_tham_muu}`}>
                           <tr
-                            key={cb.can_bo_tham_muu}
                             onClick={() => toggleCanBo(cb.can_bo_tham_muu)}
                             aria-expanded={isExpanded}
                             className={`cursor-pointer transition ${
-                              isExpanded
-                                ? "bg-emerald-100"
-                                : "hover:bg-emerald-50/70"
+                              isExpanded ? "bg-emerald-100" : "hover:bg-emerald-50/70"
                             }`}
                           >
                             <td className="border-b border-slate-100 px-3 py-3 text-center font-bold text-emerald-700">
@@ -1155,15 +1212,19 @@ export default function ThongKePage() {
                             <td className="border-b border-slate-100 px-3 py-3 font-medium text-slate-800">
                               <span className="flex items-center gap-2">
                                 {cb.can_bo_tham_muu}
-                                {isExpanded ? (
-                                  <ChevronUp size={16} className="text-emerald-700" />
-                                ) : (
-                                  <ChevronDown size={16} className="text-slate-400" />
-                                )}
+                                {isExpanded
+                                  ? <ChevronUp size={16} className="text-emerald-700" />
+                                  : <ChevronDown size={16} className="text-slate-400" />}
                               </span>
                             </td>
                             <td className="border-b border-slate-100 px-3 py-3 text-center font-semibold">
                               {cb.tong}
+                            </td>
+                            <td className="border-b border-slate-100 px-3 py-3 text-center font-bold text-teal-700">
+                              {cb.vuotTienDo}
+                              <div className="text-[11px] font-normal">
+                                {cb.tyLeVuot}%
+                              </div>
                             </td>
                             <td className="border-b border-slate-100 px-3 py-3 text-center font-semibold text-emerald-700">
                               {cb.dungHan}
@@ -1178,41 +1239,38 @@ export default function ThongKePage() {
                               {cb.diem}
                             </td>
                             <td className="border-b border-slate-100 px-3 py-3 text-center">
-                              <span
-                                className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${getColor(
-                                  cb.xepLoai
-                                )}`}
-                              >
+                              <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${getColor(cb.xepLoai)}`}>
                                 {cb.xepLoai}
                               </span>
                             </td>
                           </tr>
 
                           {isExpanded && (
-                            <tr key={`${cb.can_bo_tham_muu}-details`}>
+                            <tr>
                               <td
-                                colSpan={8}
-                                className="border-b border-emerald-200 px-4 py-3 bg-emerald-50/50"
+                                colSpan={9}
+                                className="border-b border-emerald-200 bg-emerald-50/50 px-4 py-3"
                               >
                                 {renderTaskDetails(cb.can_bo_tham_muu)}
                               </td>
                             </tr>
                           )}
-                        </>
+                        </Fragment>
                       );
                     })}
                   </tbody>
 
                   <tfoot>
                     <tr className="bg-slate-50 font-bold text-slate-800">
-                      <td
-                        colSpan={2}
-                        className="border-t border-slate-200 px-3 py-3 text-right"
-                      >
+                      <td colSpan={2} className="border-t border-slate-200 px-3 py-3 text-right">
                         Tổng cộng
                       </td>
                       <td className="border-t border-slate-200 px-3 py-3 text-center">
                         {totals.tong}
+                      </td>
+                      <td className="border-t border-slate-200 px-3 py-3 text-center text-teal-700">
+                        {totals.vuotTienDo}
+                        <div className="text-[11px] font-normal">{tongTyLeVuot}%</div>
                       </td>
                       <td className="border-t border-slate-200 px-3 py-3 text-center text-emerald-700">
                         {totals.dungHan}
@@ -1223,11 +1281,8 @@ export default function ThongKePage() {
                       <td className="border-t border-slate-200 px-3 py-3 text-center text-rose-700">
                         {totals.chuaHT}
                       </td>
-                      <td
-                        colSpan={2}
-                        className="border-t border-slate-200 px-3 py-3 text-center"
-                      >
-                        —
+                      <td colSpan={2} className="border-t border-slate-200 px-3 py-3 text-center">
+                        {tongDiem}/100
                       </td>
                     </tr>
                   </tfoot>
@@ -1236,20 +1291,48 @@ export default function ThongKePage() {
             </>
           )}
 
-          <div className="mt-4 flex flex-wrap items-start gap-2 text-xs text-slate-500">
-            <Award size={15} className="text-emerald-600 shrink-0" />
-            <span>
-              Cách tính điểm hiện tại: hoàn thành đúng hạn = 1 điểm;
-              hoàn thành quá hạn = 0,5 điểm; nhiệm vụ chưa hoàn thành = 0 điểm.
-              Nếu còn nhiệm vụ chưa hoàn thành thì xếp loại Không HTNV.
-              Đây là kết quả tổng hợp tiến độ nhiệm vụ, chưa thay thế việc
-              đánh giá toàn diện theo tiêu chí riêng của từng nhóm.
-            </span>
+          {/* GIẢI THÍCH CÁCH TÍNH */}
+          <div className="mt-5 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 text-xs text-slate-600 sm:p-4">
+            <div className="mb-2 flex items-center gap-2 font-bold text-emerald-900">
+              <Award size={16} className="text-emerald-700" />
+              NGUYÊN TẮC TÍNH ĐIỂM VÀ XẾP LOẠI
+            </div>
+
+            <ul className="space-y-1.5">
+              <li>
+                • Hoàn thành vượt tiến độ (ngày hoàn thành trước hạn): 1 điểm.
+              </li>
+              <li>
+                • Hoàn thành đúng hạn: 1 điểm.
+              </li>
+              <li>
+                • Hoàn thành quá hạn: 0,5 điểm.
+              </li>
+              <li>
+                • Chưa hoàn thành: 0 điểm.
+              </li>
+              <li>
+                • Điểm đánh giá = (số nhiệm vụ vượt tiến độ + số nhiệm vụ đúng hạn + 0,5 × số nhiệm vụ quá hạn) / tổng nhiệm vụ × 100.
+              </li>
+              <li>
+                • Tỷ lệ vượt tiến độ = số nhiệm vụ vượt tiến độ / tổng nhiệm vụ được giao × 100.
+              </li>
+              <li className="font-semibold text-emerald-900">
+                • HTXSNV: hoàn thành 100% nhiệm vụ, điểm từ 90 trở lên và có ít nhất 30% tổng số nhiệm vụ hoàn thành vượt tiến độ.
+              </li>
+              <li>
+                • Nếu không đạt điều kiện HTXSNV, xếp loại theo điểm: từ 75 đến dưới 90 là HTTNV; từ 50 đến dưới 75 là HTNV; dưới 50 hoặc còn nhiệm vụ chưa hoàn thành là Không HTNV.
+              </li>
+            </ul>
+
+            <p className="mt-2 border-t border-emerald-100 pt-2 text-slate-500">
+              Lưu ý: Nhiệm vụ chỉ được xác định vượt tiến độ khi có đủ ngày hoàn thành và hạn hoàn thành, đồng thời ngày hoàn thành thực tế sớm hơn hạn hoàn thành. Kết quả này là tổng hợp tiến độ nhiệm vụ, chưa thay thế việc đánh giá toàn diện theo tiêu chí riêng của từng nhóm.
+            </p>
           </div>
         </div>
       </main>
 
-      <footer className="bg-white border-t border-emerald-100 text-center py-3 text-xs text-slate-500">
+      <footer className="border-t border-emerald-100 bg-white py-3 text-center text-xs text-slate-500">
         © 2026 Tỉnh đoàn Lâm Đồng
       </footer>
     </div>

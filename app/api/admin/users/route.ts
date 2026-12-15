@@ -315,7 +315,11 @@ async function handleGet(request: NextRequest) {
   if ("error" in auth) return jsonError(auth.error || "Không có quyền truy cập.", auth.status || 403);
 
   const [usersResult, fieldsResult, managersResult, profileFieldsResult] = await Promise.all([
-    adminClient.from("profiles").select("id, email, ho_ten, role, linh_vuc_quan_ly, nhom_quyen, chuc_danh, ban_phu_trach, nguoi_quan_ly_id, trang_thai").order("ho_ten", { ascending: true }),
+    adminClient
+    .from("profiles")
+    .select("id, email, ho_ten, role, linh_vuc_quan_ly, nhom_quyen, chuc_danh, ban_phu_trach, nguoi_quan_ly_id, trang_thai")
+    .is("deleted_at", null)
+    .order("ho_ten", { ascending: true }),
     adminClient.from("danh_muc_linh_vuc").select("id, ma, ten, danh_muc_cha_id, thu_tu, trang_thai, created_at").order("thu_tu", { ascending: true }).order("ten", { ascending: true }),
     adminClient.from("profile_managers").select("profile_id, manager_id"),
     adminClient.from("profile_fields").select("profile_id, field_id"),
@@ -616,7 +620,113 @@ async function changeStatus(
         : "Đã mở khóa tài khoản.",
   });
 }
+async function deleteUser(
+  body: Record<string, unknown>,
+  currentAdminId: string
+) {
+  const id = cleanString(body.id);
 
+  if (!id) {
+    return jsonError("Thiếu mã tài khoản cần xóa.");
+  }
+
+  // Không cho phép tự xóa tài khoản đang đăng nhập.
+  if (id === currentAdminId) {
+    return jsonError("Không thể xóa tài khoản quản trị đang đăng nhập.");
+  }
+
+  const { data: target, error: findError } = await adminClient
+    .from("profiles")
+    .select("id, ho_ten, email, role, deleted_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (findError || !target) {
+    return jsonError("Không tìm thấy tài khoản cần xóa.", 404);
+  }
+
+  if (target.deleted_at) {
+    return jsonError("Tài khoản này đã được xóa trước đó.");
+  }
+
+  // Không cho xóa tài khoản quản trị.
+  if (target.role === "admin") {
+    return jsonError("Không thể xóa tài khoản quản trị viên.");
+  }
+
+  // Chặn đăng nhập trước khi đánh dấu tài khoản đã xóa.
+  const { error: banError } = await adminClient.auth.admin.updateUserById(
+    id,
+    { ban_duration: "876000h" }
+  );
+
+  if (banError) {
+    return jsonError(
+      "Không thể vô hiệu hóa tài khoản đăng nhập: " + banError.message,
+      500
+    );
+  }
+
+  // Gỡ các quan hệ quản lý hai chiều.
+  const { error: managerError } = await adminClient
+    .from("profile_managers")
+    .delete()
+    .or(`profile_id.eq.${id},manager_id.eq.${id}`);
+
+  if (managerError) {
+    return jsonError(
+      "Đã vô hiệu hóa đăng nhập nhưng không thể gỡ quan hệ quản lý: " +
+        managerError.message,
+      500
+    );
+  }
+
+  // Gỡ các lĩnh vực được phân công cho tài khoản.
+  const { error: fieldError } = await adminClient
+    .from("profile_fields")
+    .delete()
+    .eq("profile_id", id);
+
+  if (fieldError) {
+    return jsonError(
+      "Đã vô hiệu hóa đăng nhập nhưng không thể gỡ phân công lĩnh vực: " +
+        fieldError.message,
+      500
+    );
+  }
+
+  // Xóa tham chiếu người quản lý cũ trong hồ sơ cán bộ khác.
+  const { error: referenceError } = await adminClient
+    .from("profiles")
+    .update({ nguoi_quan_ly_id: null })
+    .eq("nguoi_quan_ly_id", id);
+
+  if (referenceError) {
+    return jsonError(
+      "Không thể cập nhật quan hệ người quản lý cũ: " +
+        referenceError.message,
+      500
+    );
+  }
+
+  // Đánh dấu đã xóa, giữ nguyên hồ sơ để bảo toàn dữ liệu lịch sử.
+  const { error: deleteError } = await adminClient
+    .from("profiles")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", id);
+
+  if (deleteError) {
+    return jsonError(
+      "Không thể hoàn tất xóa tài khoản: " + deleteError.message,
+      500
+    );
+  }
+
+  return NextResponse.json({
+    success: true,
+    message: `Đã xóa tài khoản ${target.ho_ten || target.email}. Dữ liệu nhiệm vụ lịch sử vẫn được giữ nguyên.`,
+  });
+}
 async function createField(body: Record<string, unknown>) {
   const ma = cleanString(body.ma).toLowerCase();
   const ten = cleanString(body.ten);
@@ -859,6 +969,8 @@ export async function POST(request: NextRequest) {
 
       case "field-disable":
         return await disableField(body);
+        case "delete":
+  return await deleteUser(body, auth.user.id);
 
       default:
         return jsonError("Thao tác không được hỗ trợ.");

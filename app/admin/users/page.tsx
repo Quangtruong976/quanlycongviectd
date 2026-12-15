@@ -28,7 +28,8 @@ import {
   Unlock,
   FolderCog,
   FolderTree,
-  Settings
+  Settings,
+  Trash2
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -586,7 +587,54 @@ export default function AdminUsersPage() {
       setSaving(false);
     }
   }
-
+  async function handleDeleteUser(user: UserProfile) {
+    // Không cho phép tự xóa tài khoản đang đăng nhập.
+    const {
+      data: { user: currentUser },
+    } = await supabase.auth.getUser();
+  
+    if (currentUser?.id === user.id) {
+      setErrorMessage("Không thể xóa tài khoản đang đăng nhập.");
+      return;
+    }
+  
+    const confirmed = window.confirm(
+      `Bạn có chắc chắn muốn XÓA tài khoản này không?\n\n` +
+      `Họ tên: ${user.ho_ten || "Chưa cập nhật"}\n` +
+      `Email: ${user.email || "Chưa có email"}\n\n` +
+      `Tài khoản sẽ không thể đăng nhập hệ thống sau khi xóa. ` +
+      `Hãy chắc chắn rằng cán bộ này không còn sử dụng hệ thống.\n\n` +
+      `Lịch sử nhiệm vụ phải được giữ nguyên.\n\n` +
+      `Thao tác này không thể hoàn tác.`
+    );
+  
+    if (!confirmed) return;
+  
+    setSaving(true);
+    setErrorMessage("");
+    setMessage("");
+  
+    try {
+      await apiRequest("POST", {
+        action: "delete",
+        id: user.id,
+      });
+  
+      setMessage(
+        `Đã xóa tài khoản ${user.ho_ten || user.email || ""} thành công.`
+      );
+  
+      await loadUsers();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể xóa tài khoản."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
   async function handleLogout() {
     if (loggingOut) return;
 
@@ -995,7 +1043,7 @@ export default function AdminUsersPage() {
         <th className="w-[29%] px-3 py-3">PHÂN CÔNG, NHÓM QUYỀN</th>
         <th className="w-[19%] px-3 py-3">NGƯỜI QUẢN LÝ</th>
         <th className="w-[13%] px-2 py-3 text-center">TRẠNG THÁI</th>
-        <th className="w-[116px] px-2 py-3 text-center">THAO TÁC</th>
+        <th className="w-[140px] px-2 py-3 text-center">THAO TÁC</th>
       </tr>
     </thead>
 
@@ -1119,6 +1167,14 @@ export default function AdminUsersPage() {
                     <Lock size={15} />
                   )}
                 </button>
+                <button
+  onClick={() => handleDeleteUser(user)}
+  disabled={saving}
+  title="Xóa tài khoản"
+  className="rounded-md p-1.5 text-red-700 transition hover:bg-red-100 disabled:opacity-40"
+>
+  <Trash2 size={15} />
+</button>
               </div>
             </td>
           </tr>

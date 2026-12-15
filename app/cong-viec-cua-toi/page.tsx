@@ -211,7 +211,7 @@ export default function CongViecCuaToiPage() {
   const [saveSuccess, setSaveSuccess] = useState("");
 
   const [year, setYear] = useState(String(new Date().getFullYear()));
-  const [month, setMonth] = useState("all");
+  const [month, setMonth] = useState(String(new Date().getMonth() + 1));
   const [quarter, setQuarter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -506,7 +506,7 @@ export default function CongViecCuaToiPage() {
 
   function clearFilters() {
     setYear(String(new Date().getFullYear()));
-    setMonth("all");
+    setMonth(String(new Date().getMonth() + 1));
     setQuarter("all");
     setRoleFilter("all");
     setStatusFilter("all");

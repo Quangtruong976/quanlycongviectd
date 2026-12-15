@@ -380,22 +380,82 @@ export default function AdminPage() {
     await loadDashboard();
   }
 
-  async function handleLogout() {
-    if (loggingOut) return;
+  
+async function handleLogout() {
+  if (loggingOut) return;
 
-    setLoggingOut(true);
+  setLoggingOut(true);
 
-    const { error } = await supabase.auth.signOut();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
-    if (error) {
-      alert(`Không thể đăng xuất: ${error.message}`);
-      setLoggingOut(false);
-      return;
+  try {
+    const result = await Promise.race([
+      // Đăng xuất tài khoản trên tất cả thiết bị
+      supabase.auth.signOut({ scope: "global" }),
+
+      // Không chờ quá 5 giây
+      new Promise<{ error: Error }>((resolve) => {
+        timeoutId = setTimeout(() => {
+          resolve({
+            error: new Error("Hết thời gian chờ đăng xuất."),
+          });
+        }, 5000);
+      }),
+    ]);
+
+    // Nếu đăng xuất toàn bộ phiên thất bại,
+    // vẫn xóa phiên đăng nhập trên thiết bị hiện tại.
+    if (result.error) {
+      await supabase.auth.signOut({ scope: "local" });
+    }
+  } catch (error) {
+    console.error("Lỗi đăng xuất:", error);
+
+    try {
+      await supabase.auth.signOut({ scope: "local" });
+    } catch (localError) {
+      console.error("Không thể xóa phiên đăng nhập:", localError);
+    }
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
     }
 
-    router.replace("/login");
+    // Chuyển thẳng về trang đăng nhập
+    window.location.replace("/login");
   }
+}
 
+async function handleBackHome() {
+  if (loggingOut) return;
+
+  setLoggingOut(true);
+
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    await Promise.race([
+      supabase.auth.signOut({ scope: "global" }),
+      new Promise<void>((resolve) => {
+        timeoutId = setTimeout(resolve, 5000);
+      }),
+    ]);
+  } catch (error) {
+    console.error("Lỗi đăng xuất:", error);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+
+    // Bảo đảm xóa phiên trên thiết bị hiện tại
+    try {
+      await supabase.auth.signOut({ scope: "local" });
+    } catch (error) {
+      console.error("Lỗi xóa phiên đăng nhập:", error);
+    }
+
+    // Mở trang chủ, không vào trang login
+    window.location.replace("/");
+  }
+}
   return (
     <div className="min-h-screen bg-[#f4f7f6] text-slate-800">
       {mobileMenu && (
@@ -500,13 +560,14 @@ export default function AdminPage() {
     </button>
 
     <button
-      type="button"
-      onClick={() => router.push("/")}
-      className="inline-flex items-center gap-3 rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 hover:text-emerald-800 cursor-pointer"
-    >
-      <ArrowLeft size={17} />
-      Quay lại trang chủ
-    </button>
+  type="button"
+  onClick={handleBackHome}
+  disabled={loggingOut}
+  className="inline-flex items-center gap-3 rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50"
+>
+  <ArrowLeft size={17} />
+  {loggingOut ? "Đang quay lại..." : "Quay lại trang chủ"}
+</button>
   </div>
 </div>
 
